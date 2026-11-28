@@ -162,6 +162,9 @@ function AddPanelDialog({ open, api, onClose, onSaved }: { open: boolean; api: B
         marzban_password_direct: '',
     }
     const [f, setF] = useState(empty)
+    // a Nexra panel gets the bot's fixed addresses unless another one is typed
+    const [ownAddr, setOwnAddr] = useState(false)
+    const fixedNexra = f.type === 'nexra' && !ownAddr
     const act = useAction()
     const set = (k: keyof typeof empty, v: string) => setF((x) => ({ ...x, [k]: v }))
     const noUser = f.type === 's_ui' || f.type === 'wgdashboard'
@@ -173,6 +176,7 @@ function AddPanelDialog({ open, api, onClose, onSaved }: { open: boolean; api: B
             onOpenChange={(o) => {
                 if (!o) {
                     setF(empty)
+                    setOwnAddr(false)
                     act.setError(null)
                     onClose()
                 }
@@ -195,9 +199,18 @@ function AddPanelDialog({ open, api, onClose, onSaved }: { open: boolean; api: B
                             ))}
                         </select>
                     </Field>
-                    <Field label={f.type === 'nexra' ? 'آدرس Nexra Panel' : 'آدرس پنل'} hint={f.type === 'nexra' ? 'مثل https://panel.example.com/dashboard' : undefined}>
-                        <Input dir="ltr" value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://panel.example.com:8000" />
-                    </Field>
+                    {fixedNexra ? (
+                        <div className="rounded-lg bg-muted/40 p-3 text-xs leading-6 text-muted-foreground">
+                            آدرس Nexra Panel و مرزبانِ پشت آن خودکار گذاشته می‌شود؛ فقط نام کاربری و رمز ریسلر را وارد کنید.{' '}
+                            <button type="button" className="text-primary underline" onClick={() => setOwnAddr(true)}>
+                                آدرس دیگر
+                            </button>
+                        </div>
+                    ) : (
+                        <Field label={f.type === 'nexra' ? 'آدرس Nexra Panel' : 'آدرس پنل'} hint={f.type === 'nexra' ? 'مثل https://panel.example.com/dashboard' : undefined}>
+                            <Input dir="ltr" value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://panel.example.com:8000" />
+                        </Field>
+                    )}
                     {!noUser && (
                         <Field label={f.type === 'nexra' ? 'نام کاربری ادمین (ریسلر) در Nexra' : 'نام کاربری'}>
                             <Input dir="ltr" value={f.username} onChange={(e) => set('username', e.target.value)} />
@@ -221,9 +234,11 @@ function AddPanelDialog({ open, api, onClose, onSaved }: { open: boolean; api: B
                             <p className="text-xs text-muted-foreground">
                                 ربات کاربر را از طریق Nexra می‌سازد (تا از حجم ریسلر کم شود) و لینک‌ها را مستقیم از مرزبانِ پشت آن می‌خواند.
                             </p>
-                            <Field label="آدرس مرزبان">
-                                <Input dir="ltr" value={f.marzban_url_direct} onChange={(e) => set('marzban_url_direct', e.target.value)} placeholder="https://marzban.example.com:8000" />
-                            </Field>
+                            {ownAddr && (
+                                <Field label="آدرس مرزبان">
+                                    <Input dir="ltr" value={f.marzban_url_direct} onChange={(e) => set('marzban_url_direct', e.target.value)} placeholder="https://marzban.example.com:8000" />
+                                </Field>
+                            )}
                             <Field label="نام کاربری مرزبان" hint="خالی = همان نام کاربری Nexra">
                                 <Input dir="ltr" value={f.marzban_username_direct} onChange={(e) => set('marzban_username_direct', e.target.value)} />
                             </Field>
@@ -238,10 +253,12 @@ function AddPanelDialog({ open, api, onClose, onSaved }: { open: boolean; api: B
                             انصراف
                         </Button>
                         <Button
-                            disabled={act.busy || !f.name || !f.url}
+                            disabled={act.busy || !f.name || (!f.url && !fixedNexra)}
                             onClick={async () => {
-                                if (await act.run(() => api.post('panels', f))) {
+                                const body = fixedNexra ? { ...f, url: '', marzban_url_direct: '' } : f
+                                if (await act.run(() => api.post('panels', body))) {
                                     setF(empty)
+                                    setOwnAddr(false)
                                     onSaved()
                                 }
                             }}

@@ -313,13 +313,24 @@ async def register_bot(body: dict, db: Session = Depends(get_db), user: dict = D
     if not given <= shared:
         shared |= given
         _save_shared_ids(shared)
-    owner, reason = await _guess_owner(db, probe, shared)
+    named = str(body.get("owner") or "").strip()
+    owner = None
+    if named:
+        # the installer named the owner (NEXRA_PANEL_OWNER=): that admin, no guessing
+        owner = next((a for a in crud.get_all_admins(db) if a.username.lower() == named.lower()), None)
+        if owner:
+            reason = f"named at install ({owner.username})"
+        else:
+            guess, why = await _guess_owner(db, probe, shared)
+            owner, reason = guess, f"no panel admin is called {named}; " + why
+    else:
+        owner, reason = await _guess_owner(db, probe, shared)
     existing = next((b for b in crud.get_all_bots(db) if b.url == url), None)
     if existing:
         values = dict(owner_key=owner_key, manager_key=manager_key, bot_username=info.get("bot_username"))
         # an admin it already has (given by hand or earlier) is kept, unless
         # the bot started over (install.sh reset) and its owner was found again
-        reassign = bool(body.get("reassign"))
+        reassign = bool(body.get("reassign")) or (bool(named) and owner is not None and reason.startswith("named"))
         if owner and (existing.admin_id is None or reassign):
             values["admin_id"] = owner.id
         elif reassign:
