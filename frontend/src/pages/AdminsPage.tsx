@@ -332,7 +332,7 @@ function AdminDetailsRow({
                     </Badge>
                     {admin.suspended_reason && (
                         <Badge className="ml-2" variant="destructive">
-                            {admin.suspended_reason === 'unpaid' ? 'Suspended · unpaid' : 'Suspended'}
+                            {admin.suspended_reason === 'unpaid' ? 'Suspended · unpaid' : admin.suspended_reason === 'invoice' ? 'Suspended · invoice' : 'Suspended'}
                         </Badge>
                     )}
                     {admin.white_label && (
@@ -421,7 +421,7 @@ function MobileAdminCard({
                     </Badge>
                     {admin.suspended_reason && (
                         <Badge variant="destructive" className="text-xs">
-                            {admin.suspended_reason === 'unpaid' ? 'Suspended · unpaid' : 'Suspended'}
+                            {admin.suspended_reason === 'unpaid' ? 'Suspended · unpaid' : admin.suspended_reason === 'invoice' ? 'Suspended · invoice' : 'Suspended'}
                         </Badge>
                     )}
                     {admin.white_label && (

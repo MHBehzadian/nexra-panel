@@ -28,6 +28,7 @@ def create_access_token(data: dict):
 # English like every other API message; the frontend translates them.
 SUSPENDED_MESSAGES = {
     "unpaid": "Your panel is suspended because the weekly invoice was not paid. Pay it in the bot to restore access.",
+    "invoice": "Your panel is suspended because an invoice was not paid by its deadline. Pay it in the bot to restore access.",
 }
 SUSPENDED_DEFAULT_MESSAGE = "Your panel has been suspended. Contact support."
 

@@ -40,6 +40,8 @@ const EXACT: Record<string, string> = {
     'Your admin account is inactive. Contact support.': 'حساب ادمین شما غیرفعال است. با پشتیبانی تماس بگیرید.',
     'Your panel is suspended because the weekly invoice was not paid. Pay it in the bot to restore access.':
         'پنل شما به علت عدم پرداخت فاکتور پرداخت هفتگی مسدود شده است. برای بازگشت دسترسی، فاکتور را از طریق ربات پرداخت کنید.',
+    'Your panel is suspended because an invoice was not paid by its deadline. Pay it in the bot to restore access.':
+        'پنل شما به علت پرداخت‌نشدن فاکتور تا پایان مهلت آن مسدود شده است. برای بازگشت دسترسی، فاکتور را از طریق ربات پرداخت کنید.',
     'Your panel has been suspended. Contact support.': 'پنل شما مسدود شده است. با پشتیبانی تماس بگیرید.',
     'This email is reserved by another admins': 'این ایمیل قبلاً توسط ادمین دیگری گرفته شده است',
     'This username already exists on the panel': 'این نام کاربری از قبل روی پنل وجود دارد',

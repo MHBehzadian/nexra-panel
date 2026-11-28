@@ -20,6 +20,7 @@ from backend.schema._input import (
 )
 from backend.db import crud
 from backend.db.engin import get_db
+from backend.db.model import Admins
 from backend.auth.auth import verify_bot_api_key
 from backend.services.marzban.api import APIService as MarzbanAPI
 from backend.utils.logger import logger
@@ -79,6 +80,35 @@ async def get_admins_by_telegram_id(
         message="Admins retrieved successfully",
         data=[AdminOutput.from_orm(a) for a in admins],
     )
+
+
+@router.get(
+    "/sales-bots",
+    description="Every sales bot assigned to an admin, for the top-up bot's monthly server fee",
+)
+async def list_sales_bots(
+    db: Session = Depends(get_db),
+    _: None = Depends(verify_bot_api_key),
+):
+    out = []
+    for bot in crud.get_all_bots(db):
+        if not bot.admin_id:
+            continue  # the superadmin's own bots are nobody's to bill
+        admin = db.get(Admins, bot.admin_id)
+        if not admin:
+            continue
+        out.append(
+            {
+                "id": bot.id,
+                "name": bot.name,
+                "bot_username": bot.bot_username,
+                "is_active": bool(bot.is_active),
+                "created_at": bot.created_at.isoformat() if bot.created_at else None,
+                "admin_username": admin.username,
+                "telegram_id": admin.telegram_id,
+            }
+        )
+    return ResponseModel(success=True, message="Sales bots retrieved", data=out)
 
 
 @router.get("/admins", description="Every admin in the panel (superadmin overview)")
