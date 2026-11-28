@@ -16,6 +16,20 @@ export interface TelegramBot {
     bot_username: string | null
     is_active: boolean
     created_at: string | null
+    // Next monthly server-fee invoice (UTC, no zone); null when none is billed.
+    next_fee_at?: string | null
+}
+
+/** "۲۷ آذر ۱۴۰۵ · ۲۰ روز دیگر" for a bot's next server-fee invoice. */
+export function describeNextFee(at: string | null | undefined): string | null {
+    if (!at) return null
+    const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : at + 'Z')
+    if (Number.isNaN(date.getTime())) return null
+    const day = date.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' })
+    const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    const days = Math.round((start(date) - start(new Date())) / 86_400_000)
+    if (days <= 0) return `${day} · امروز`
+    return `${day} · ${days.toLocaleString('fa-IR')} روز دیگر`
 }
 
 export interface TelegramBotForm {

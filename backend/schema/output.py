@@ -118,3 +118,6 @@ class TelegramBotOutput(BaseModel):
     bot_username: Optional[str] = None
     is_active: bool = True
     created_at: Optional[datetime] = None
+    # When its next monthly server-fee invoice goes out (bot assigned to an
+    # admin and active), else None.
+    next_fee_at: Optional[datetime] = None

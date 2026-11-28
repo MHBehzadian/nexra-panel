@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Plus, Edit2, Trash2, RefreshCw, Link2 } from 'lucide-react'
-import { botsAPI, TelegramBot, TelegramBotForm } from '@/lib/bots-api'
+import { botsAPI, describeNextFee, TelegramBot, TelegramBotForm } from '@/lib/bots-api'
 import { dashboardAPI } from '@/lib/api'
 import { AdminOutput } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -77,6 +77,11 @@ export function ManageBots({ bots, onChange }: { bots: TelegramBot[]; onChange: 
                             <div className="text-xs mt-1">
                                 ادمین: {b.admin_username ? <b>{b.admin_username}</b> : <span className="text-muted-foreground">فقط خودتان</span>}
                             </div>
+                            {describeNextFee(b.next_fee_at) && (
+                                <div className="text-xs mt-1 text-muted-foreground">
+                                    فاکتور بعدی هزینه‌ی سرور: <b className="text-foreground">{describeNextFee(b.next_fee_at)}</b>
+                                </div>
+                            )}
                         </div>
                         <div className="flex gap-1">
                             <Button
