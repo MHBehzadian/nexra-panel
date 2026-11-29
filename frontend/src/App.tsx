@@ -13,6 +13,8 @@ import { BotsPage } from '@/pages/BotsPage'
 import { TopupBotPage } from '@/pages/TopupBotPage'
 import { Menu, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useFestival } from '@/hooks/useFestival'
+import { applyTheme } from '@/hooks/useTheme'
 import { isWhiteLabel } from '@/lib/auth'
 
 // The name in the browser tab and the mobile menu. index.html says Nexra Panel
@@ -142,12 +144,19 @@ function Layout({ children }: { children: React.ReactNode }) {
         document.title = title
     }, [title])
 
+    // The festival dresses the whole panel (see .festival in globals.css), light
+    // by default; this switches it on and off as it starts and ends.
+    const { live: festivalLive } = useFestival()
+    useEffect(() => {
+        applyTheme()
+    }, [festivalLive])
+
     return (
         // The page scrolls, as it always did — one scrollbar, at the window
         // edge. (Making the content its own scroll area pins the sidebar just
         // as well, but puts a second scrollbar inside the layout and narrows
         // every card by its width.)
-        <div className="flex min-h-screen bg-background max-w-full overflow-x-hidden">
+        <div className="nx-shell flex min-h-screen bg-background max-w-full overflow-x-hidden">
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
                 <div

@@ -6,6 +6,8 @@ import { loginSchema, LoginFormData } from '@/types'
 import { authAPI, settingsAPI, getLogoUrl } from '@/lib/api'
 import { setToken, getDecodedToken, isTokenValid, isWhiteLabelLogin, rememberLoginKind } from '@/lib/auth'
 import logo from '@/assets/logo.png'
+import { DiscountSticker, OFF_TEXTURE } from '@/components/festival/DiscountSticker'
+import { cachedFestival, isFestivalLive, setFestival, type FestivalInfo } from '@/lib/festival'
 
 const styles = `
 .nx-login-root{
@@ -59,6 +61,71 @@ const styles = `
 .nx-btn:disabled{opacity:.55;cursor:default;transform:none}
 .nx-foot{margin-top:24px;padding-top:16px;border-top:1px solid hsl(var(--border));display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:hsl(var(--muted-foreground))}
 @media (prefers-reduced-motion:reduce){.nx-dot{animation:none}.nx-aurora{animation:none}}
+
+/* ---------------------------------------------------------- Black Friday
+   Everything below only applies under .nx-bf, which is set while the
+   festival is on in Settings, so the page falls back to the usual look. */
+.nx-bf{
+  --bf-red:#ff2d3d;
+  background:#050505; color:#f5f5f5;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 85% 110%, rgba(255,45,61,.16), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 10% -10%, rgba(255,255,255,.06), transparent 60%);
+}
+.nx-bf .nx-aurora{display:none}
+/* The diagonal OFF texture: one tile repeated across a plane that is turned
+   on its side and much larger than the screen, so no corner ever shows. */
+.nx-bf-texture{
+  position:absolute; left:50%; top:50%; width:260vmax; height:260vmax;
+  transform:translate(-50%,-50%) rotate(-28deg);
+  background-image:${OFF_TEXTURE};
+  background-size:300px 150px;
+  animation:nx-bf-slide 60s linear infinite;
+  pointer-events:none;
+}
+@keyframes nx-bf-slide{from{background-position:0 0}to{background-position:300px 150px}}
+/* Fades the texture out behind the card so the form stays quiet. */
+.nx-bf-vignette{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse 38% 55% at 50% 50%, rgba(5,5,5,.92), rgba(5,5,5,.55) 55%, rgba(5,5,5,.15) 100%)}
+.nx-bf .nx-card{
+  background:linear-gradient(160deg,#141414 0%,#0b0b0b 100%);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 30px 80px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.6);
+  overflow:visible;
+  max-width:392px; padding:52px 32px 30px;
+}
+.nx-bf .nx-card::before,.nx-bf .nx-card::after{content:"";position:absolute;left:0;right:0;height:3px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--bf-red) 30%,var(--bf-red) 70%,transparent);
+  box-shadow:0 0 18px 1px rgba(255,45,61,.45)}
+.nx-bf .nx-card::before{top:0;border-radius:1.75rem 1.75rem 0 0}
+.nx-bf .nx-card::after{bottom:0;border-radius:0 0 1.75rem 1.75rem}
+.nx-bf .nx-brand{color:rgba(255,255,255,.55);justify-content:space-between;margin-bottom:46px}
+.nx-bf .nx-brand > span:first-child{display:inline-flex;align-items:center;gap:9px}
+.nx-bf .nx-dot{background:var(--bf-red);box-shadow:0 0 12px 2px rgba(255,45,61,.6);animation:nx-bf-pulse 1.8s ease-in-out infinite}
+@keyframes nx-bf-pulse{50%{opacity:.35}}
+.nx-bf .nx-logo{position:relative;margin:0 0 46px}
+.nx-bf .nx-logo img{width:150px}
+.nx-bf .nx-logo img{filter:invert(1) grayscale(1) brightness(1.6) contrast(1.2);mix-blend-mode:screen}
+.nx-bf-red{color:var(--bf-red);font-weight:inherit}
+.nx-bf-logo-wrap{position:relative;display:inline-block}
+.nx-bf-sticker{position:absolute;top:-31px;right:-33px;width:46px;height:46px;transform:rotate(14deg);
+  filter:drop-shadow(0 6px 14px rgba(255,45,61,.45));animation:nx-bf-wiggle 3.2s ease-in-out infinite}
+@keyframes nx-bf-wiggle{0%,100%{transform:rotate(14deg) scale(1)}50%{transform:rotate(4deg) scale(1.06)}}
+.nx-bf .nx-title{color:#fff}
+.nx-bf .nx-sub{margin-bottom:32px}
+.nx-bf .nx-form{gap:22px}
+.nx-bf .nx-btn{margin-top:10px}
+.nx-bf .nx-foot{margin-top:34px;padding-top:20px}
+.nx-bf .nx-sub{color:rgba(255,255,255,.55)}
+.nx-bf .nx-field label{background:#101010;color:rgba(255,255,255,.55)}
+.nx-bf .nx-field input{background:#101010;border-color:rgba(255,255,255,.12);color:#fff}
+.nx-bf .nx-field input::placeholder{color:rgba(255,255,255,.28)}
+.nx-bf .nx-field input:focus{border-color:var(--bf-red);box-shadow:0 0 0 3px rgba(255,45,61,.18)}
+.nx-bf .nx-btn{background:#fff;color:#050505;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.nx-bf .nx-btn:hover{background:#fff;box-shadow:0 16px 38px rgba(255,45,61,.28)}
+.nx-bf .nx-foot{border-top-color:rgba(255,255,255,.08);color:rgba(255,255,255,.4)}
+.nx-bf .nx-foot .nx-bf-off{color:var(--bf-red)}
+@media (prefers-reduced-motion:reduce){.nx-bf-texture,.nx-bf-sticker,.nx-bf .nx-dot{animation:none}}
 `
 
 export function LoginPage() {
@@ -66,19 +133,27 @@ export function LoginPage() {
     const [serverError, setServerError] = useState<string | null>(null)
     // The login link of a reseller's white-label panel (login?wl=1): the same
     // page with no name, logo or mention of Nexra. The branding set in Settings
-    // is ours, so it isn't used here either.
+    // is ours, so it isn't used here either — nor is the festival, which is ours.
     const [whiteLabel] = useState(isWhiteLabelLogin)
-    const [branding, setBranding] = useState<{ login_title: string; has_logo: boolean }>({
+    const [branding, setBranding] = useState<{ login_title: string; has_logo: boolean; festival?: FestivalInfo | null }>({
         login_title: whiteLabel ? 'your panel' : 'Nexra Panel',
         has_logo: false,
+        festival: whiteLabel ? null : cachedFestival(),
     })
+    const BLACK_FRIDAY = !whiteLabel && isFestivalLive(branding.festival)
 
     useEffect(() => {
         if (whiteLabel) {
             document.title = 'Panel'
             return
         }
-        settingsAPI.getBranding().then(setBranding).catch(() => { })
+        settingsAPI
+            .getBranding()
+            .then((b) => {
+                setFestival(b.festival)
+                setBranding(b)
+            })
+            .catch(() => { })
     }, [whiteLabel])
 
     // Light only, whatever the saved theme is. index.html skips the class on a
@@ -126,17 +201,36 @@ export function LoginPage() {
     }
 
     return (
-        <div className="nx-login-root">
+        <div className={BLACK_FRIDAY ? 'nx-login-root nx-bf' : 'nx-login-root'}>
             <style>{styles}</style>
+            {BLACK_FRIDAY && (
+                <>
+                    <div className="nx-bf-texture" aria-hidden="true" />
+                    <div className="nx-bf-vignette" aria-hidden="true" />
+                </>
+            )}
             <div className="nx-aurora nx-aurora-1" aria-hidden="true" />
             <div className="nx-aurora nx-aurora-2" aria-hidden="true" />
             <div className="nx-aurora nx-aurora-3" aria-hidden="true" />
             <main className="nx-card">
-                <div className="nx-brand"><span className="nx-dot" /> Panel Access</div>
+                {BLACK_FRIDAY ? (
+                    <div className="nx-brand">
+                        <span><span className="nx-dot" /> Black <b className="nx-bf-red">Friday</b></span>
+                    </div>
+                ) : (
+                    <div className="nx-brand"><span className="nx-dot" /> Panel Access</div>
+                )}
 
                 {!whiteLabel && (
                     <div className="nx-logo">
-                        <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
+                        {BLACK_FRIDAY ? (
+                            <span className="nx-bf-logo-wrap">
+                                <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
+                                <DiscountSticker className="nx-bf-sticker" />
+                            </span>
+                        ) : (
+                            <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
+                        )}
                     </div>
                 )}
 
@@ -183,7 +277,7 @@ export function LoginPage() {
 
                 <div className="nx-foot">
                     <span>Status · Ready</span>
-                    {!whiteLabel && <span>Nexra</span>}
+                    {whiteLabel ? null : BLACK_FRIDAY ? <span>Nexra · <span className="nx-bf-off">Black Friday</span></span> : <span>Nexra</span>}
                 </div>
             </main>
         </div>

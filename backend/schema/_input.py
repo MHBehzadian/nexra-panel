@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AdminInput(BaseModel):
@@ -143,6 +143,17 @@ class BotCreateSubAdminInput(BaseModel):
     # Only check that it would succeed; create nothing.
     dry_run: bool = False
 
+    @field_validator("password")
+    @classmethod
+    def _strong_enough(cls, value: str) -> str:
+        """English letters and digits both, no spaces: a colleague's panel
+        must not go out with "123456" or "aaaaaa"."""
+        if not all(33 <= ord(c) <= 126 for c in value):
+            raise ValueError("password must be English characters with no spaces")
+        if not any(c.isascii() and c.isalpha() for c in value) or not any(c.isdigit() for c in value):
+            raise ValueError("password must contain both letters and digits")
+        return value
+
 
 class BotSubpanelsInput(BaseModel):
     """Superadmin turning panel-making on or off, from the bot, for every
@@ -200,6 +211,9 @@ class SettingsInput(BaseModel):
     backup_enabled: Optional[bool] = None
     backup_interval_hours: Optional[int] = None
     agent_base_url: Optional[str] = None
+    festival_enabled: Optional[bool] = None
+    # ISO time with its offset, e.g. 2026-11-28T23:59:00+03:30; "" for no end.
+    festival_ends_at: Optional[str] = None
 
 
 class NodeNamesInput(BaseModel):
