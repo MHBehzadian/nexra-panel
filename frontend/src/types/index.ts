@@ -435,3 +435,32 @@ export interface NodeNamesPanel {
     /** key is Marzban's node id, or "master"; name is '' when not renamed. */
     nodes: { key: string; marzban_name: string; name: string }[]
 }
+
+// Superadmin business report (GET /superadmin/business)
+export interface BusinessMoney {
+    used: number
+    avg_per_day: number
+    gb: number
+    revenue: number
+    cost: number
+    profit: number
+}
+
+export interface BusinessReport {
+    generated_at: string
+    panels: string[]
+    days_unread: number
+    prices: { cost_per_gb: number; sell_per_gb: number }
+    /** Last 30 finished local days, oldest first; `used` in bytes. */
+    daily: { date: string; used: number }[]
+    /** The next 30 days on the trend, from today. */
+    forecast: { date: string; used: number }[]
+    growth: {
+        per_day_bytes: number
+        per_day_percent: number | null
+        next_vs_last_percent: number | null
+    }
+    last30: BusinessMoney
+    next30: BusinessMoney
+    monthly_average: { revenue: number; cost: number; profit: number }
+}

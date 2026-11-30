@@ -35,6 +35,10 @@ DEFAULTS = {
     # its offset; once it has passed the festival switches itself off. On
     # out of the box for Black Friday 2026, ending as that Friday ends in
     # Tehran; both can be changed in Settings.
+    # Per GB, in toman, for the business report: what a GB costs us (servers,
+    # bandwidth) and what we sell it for.
+    "price_cost_per_gb": 0,
+    "price_sell_per_gb": 0,
     "festival_enabled": True,
     "festival_ends_at": "2026-11-27T23:59:00+03:30",
 }

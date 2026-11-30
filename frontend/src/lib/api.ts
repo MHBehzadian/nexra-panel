@@ -16,6 +16,7 @@ import {
     AdminAnalytics,
     AnalyticsNodePeriod,
     NodeNamesPanel,
+    BusinessReport,
 } from '@/types'
 import { gbToBytes } from './traffic-converter'
 
@@ -115,6 +116,23 @@ export const analyticsAPI = {
         }
 
         return response.data.data
+    },
+}
+
+export const businessAPI = {
+    get: async (): Promise<BusinessReport> => {
+        const response = await api.get<ResponseModel<BusinessReport>>(`/superadmin/business`, { timeout: 120000 })
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Failed to build the report')
+        }
+        return response.data.data
+    },
+
+    setPrices: async (cost_per_gb: number, sell_per_gb: number): Promise<void> => {
+        const response = await api.put<ResponseModel<unknown>>(`/superadmin/business/prices`, { cost_per_gb, sell_per_gb })
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to save the prices')
+        }
     },
 }
 

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, status, UploadFile, File, Form
 from fastapi.responses import JSONResponse, FileResponse
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 import os
 
 from backend.schema.output import (
@@ -44,6 +45,7 @@ from backend.utils.settings_store import (
 from backend.utils.banners import save_banner, delete_banner, get_banner_path
 from backend.utils.telegram import send_backup_to_telegram
 from backend.utils.servers import server_status
+from backend.utils.business import build_report
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"])
 
@@ -773,6 +775,29 @@ async def update_marzban_node_names(
     names = set_panel_node_names(panel_id, payload.names)
     logger.info(f"Node names updated for panel #{panel_id}")
     return ResponseModel(success=True, message="Node names saved", data=names)
+
+
+class BusinessPricesInput(BaseModel):
+    cost_per_gb: float = Field(ge=0, le=100_000_000)
+    sell_per_gb: float = Field(ge=0, le=100_000_000)
+
+
+@router.get("/business", description="Usage growth, forecast and income for the superadmin")
+async def get_business_report(
+    db: Session = Depends(get_db),
+    admin: dict = Depends(get_current_superadmin),
+):
+    return ResponseModel(success=True, message="Report built", data=await build_report(db))
+
+
+@router.put("/business/prices", description="Cost and sale price per GB for the business report")
+async def set_business_prices(
+    payload: BusinessPricesInput,
+    admin: dict = Depends(get_current_superadmin),
+):
+    update_settings({"price_cost_per_gb": payload.cost_per_gb, "price_sell_per_gb": payload.sell_per_gb})
+    logger.info(f"Business prices set: cost {payload.cost_per_gb}, sell {payload.sell_per_gb}")
+    return ResponseModel(success=True, message="Prices saved", data=payload.model_dump())
 
 
 @router.get("/settings", description="Get panel settings")

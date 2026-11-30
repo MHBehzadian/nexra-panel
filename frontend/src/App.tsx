@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
+import { BusinessPage } from '@/pages/BusinessPage'
 import { AdminsPage } from '@/pages/AdminsPage'
 import { PanelsPage } from '@/pages/PanelsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
@@ -54,6 +55,17 @@ function App() {
                         <ProtectedRoute>
                             <Layout>
                                 <AnalyticsPage />
+                            </Layout>
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/business"
+                    element={
+                        <ProtectedRoute allowedRoles={['superadmin']}>
+                            <Layout>
+                                <BusinessPage />
                             </Layout>
                         </ProtectedRoute>
                     }
