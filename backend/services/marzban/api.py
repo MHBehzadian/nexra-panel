@@ -374,6 +374,9 @@ class APIService:
                 # connected / connecting / error / disabled, per Marzban's enum.
                 "status": node.get("status"),
                 "message": node.get("message"),
+                # What Marzban multiplies this node's traffic by when it
+                # charges users; their volume, not the server's, is what sells.
+                "usage_coefficient": node.get("usage_coefficient"),
             }
             for node in nodes
             if isinstance(node, dict)

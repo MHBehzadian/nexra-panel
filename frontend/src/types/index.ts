@@ -438,9 +438,13 @@ export interface NodeNamesPanel {
 
 // Superadmin business report (GET /superadmin/business)
 export interface BusinessMoney {
+    /** What the servers carried (bytes): the cost side. */
     used: number
+    /** The same with node usage coefficients applied, as users are charged: the sales side. */
+    billed: number
     avg_per_day: number
     gb: number
+    billed_gb: number
     revenue: number
     cost: number
     profit: number
@@ -450,6 +454,8 @@ export interface BusinessReport {
     generated_at: string
     panels: string[]
     days_unread: number
+    /** Nodes Marzban charges at other than 1x (node_id: Marzban's id). */
+    coefficients: { panel: string; node_id: number; coefficient: number }[]
     prices: { cost_per_gb: number; sell_per_gb: number }
     /** Last 30 finished local days, oldest first; `used` in bytes. */
     daily: { date: string; used: number }[]

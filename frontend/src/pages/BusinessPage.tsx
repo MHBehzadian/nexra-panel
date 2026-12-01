@@ -58,11 +58,12 @@ function Tile({
     )
 }
 
-function PeriodRow({ label, m }: { label: string; m: BusinessMoney }) {
+function PeriodRow({ label, m, showBilled }: { label: string; m: BusinessMoney; showBilled: boolean }) {
     return (
         <tr className="border-t">
             <td className="py-2.5 pl-3 font-semibold whitespace-nowrap">{label}</td>
             <td className="py-2.5 px-3 tabular">{traffic(m.used)}</td>
+            {showBilled && <td className="py-2.5 px-3 tabular">{traffic(m.billed)}</td>}
             <td className="py-2.5 px-3 tabular">{traffic(m.avg_per_day)}</td>
             <td className="py-2.5 px-3 tabular">{toman(m.revenue)}</td>
             <td className="py-2.5 px-3 tabular">{toman(m.cost)}</td>
@@ -121,6 +122,7 @@ export function BusinessPage() {
     }
 
     const pricesSet = !!report && (report.prices.sell_per_gb > 0 || report.prices.cost_per_gb > 0)
+    const withCoefficients = !!report && (report.coefficients?.length ?? 0) > 0
     const hasUsage = !!report && report.last30.used > 0
 
     return (
@@ -257,7 +259,8 @@ export function BusinessPage() {
                                 <thead className="text-muted-foreground">
                                     <tr>
                                         <th className="py-2 pl-3 font-medium"></th>
-                                        <th className="py-2 px-3 font-medium">مصرف کل</th>
+                                        <th className="py-2 px-3 font-medium">{withCoefficients ? 'ترافیک سرورها' : 'مصرف کل'}</th>
+                                        {withCoefficients && <th className="py-2 px-3 font-medium">حجم با ضریب (فروش)</th>}
                                         <th className="py-2 px-3 font-medium">میانگین روزانه</th>
                                         <th className="py-2 px-3 font-medium">فروش</th>
                                         <th className="py-2 px-3 font-medium">هزینه</th>
@@ -265,14 +268,22 @@ export function BusinessPage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <PeriodRow label="۳۰ روز گذشته" m={report.last30} />
-                                    <PeriodRow label="۳۰ روز آینده (پیش‌بینی)" m={report.next30} />
+                                    <PeriodRow label="۳۰ روز گذشته" m={report.last30} showBilled={withCoefficients} />
+                                    <PeriodRow label="۳۰ روز آینده (پیش‌بینی)" m={report.next30} showBilled={withCoefficients} />
                                 </tbody>
                             </table>
                             <p className="mt-4 text-xs leading-6 text-muted-foreground">
                                 مصرف از خود مرزبان خوانده می‌شود (همه‌ی نودها و سرور اصلی، {report.panels.length ? `پنل ${report.panels.join('، ')}` : 'هیچ پنل مرزبانی'}) و امروز که هنوز تمام نشده حساب نمی‌شود.
                                 پیش‌بینی، ادامه‌ی خط روند ۳۰ روز گذشته است؛ درآمد ماهانه میانگین ۳۰ روز گذشته و ۳۰ روز آینده است.
                                 {report.last30.gb > 0 && ` هر روز به‌طور میانگین ${(report.last30.gb / 30).toLocaleString('fa-IR', { maximumFractionDigits: 0 })} گیگابایت مصرف شده است.`}
+                            </p>
+                            <p className="mt-2 text-xs leading-6 text-muted-foreground">
+                                ضریب مصرف نودها: فروش با حجمی حساب می‌شود که مرزبان با ضریب هر نود از یوزرها کم می‌کند، و هزینه با ترافیک واقعی سرورها.
+                                {withCoefficients
+                                    ? ` ضریب‌های فعلی: ${report.coefficients
+                                          .map((c) => `نود ${c.node_id.toLocaleString('fa-IR')}${report.panels.length > 1 ? ` (${c.panel})` : ''} × ${c.coefficient.toLocaleString('fa-IR')}`)
+                                          .join('، ')}. ضریب امروز برای همه‌ی روزها به کار رفته، چون مرزبان سابقه‌ی تغییر ضریب را نگه نمی‌دارد.`
+                                    : ' همه‌ی نودها ضریب ۱ دارند.'}
                             </p>
                         </CardContent>
                     </Card>

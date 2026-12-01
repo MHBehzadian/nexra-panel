@@ -5,7 +5,10 @@ prices per GB set on the page.
 
 Usage is read from Marzban itself (api/nodes/usage, every node and the
 master, every admin's users, Nexra's or not), one local day at a time, for
-every Marzban panel, and summed. A finished day never changes, so it is
+every Marzban panel, and summed. That is what the servers really carried,
+which is what they cost. What users were charged, and so what sold, is the
+same traffic with each node's usage coefficient applied, as Marzban does
+when it counts a user's usage; sales are worked out on that. A finished day never changes, so it is
 fetched once and kept in memory; today is never part of the report.
 
 The growth is the slope of a least-squares line through the 30 days; the
@@ -28,13 +31,15 @@ GB = 1024**3
 # Days fetched from Marzban at once, per panel: each is a thread doing a
 # blocking request, and Marzban answers them from one database.
 _PARALLEL = 4
-# (panel id, day start as naive UTC ISO) -> bytes used that day.
-_day_cache: dict[tuple[int, str], int] = {}
+MASTER = "master"
+# (panel id, day start as naive UTC ISO) -> {node id or MASTER: bytes}.
+_day_cache: dict[tuple[int, str], dict] = {}
 
 
-def _usage_between(url: str, username: str, password: str, start: datetime, end: datetime) -> int | None:
-    """Bytes all of a panel's nodes carried in [start, end); None if Marzban
-    couldn't be asked. Blocking: run in a thread."""
+def _usage_between(url: str, username: str, password: str, start: datetime, end: datetime) -> dict | None:
+    """Bytes each of a panel's nodes carried in [start, end), keyed by node id
+    (MASTER for the main server); None if Marzban couldn't be asked.
+    Blocking: run in a thread."""
     api = APIService(url=url, username=username, password=password)
     try:
         entries = asyncio.run(
@@ -45,15 +50,39 @@ def _usage_between(url: str, username: str, password: str, start: datetime, end:
         return None
     if not isinstance(entries, list):
         return None
-    return sum(int(e.get("uplink") or 0) + int(e.get("downlink") or 0) for e in entries)
+    out: dict = {}
+    for e in entries:
+        key = e.get("node_id") if e.get("node_id") is not None else MASTER
+        out[key] = out.get(key, 0) + int(e.get("uplink") or 0) + int(e.get("downlink") or 0)
+    return out
 
 
-async def _panel_days(panel, days: list[datetime]) -> tuple[list[int], int]:
-    """This panel's usage on each day, and how many days couldn't be read."""
+def _coefficients(url: str, username: str, password: str) -> dict:
+    """Each node's usage coefficient as Marzban has it now (MASTER is 1).
+    Blocking: run in a thread. Unreadable means 1 for every node."""
+    api = APIService(url=url, username=username, password=password)
+    try:
+        nodes = asyncio.run(api.get_nodes_status())
+    except Exception as exc:
+        logger.warning(f"business report: node coefficients read failed for {url}: {exc}")
+        return {}
+    out = {}
+    for node in nodes:
+        try:
+            out[node["id"]] = float(node.get("usage_coefficient") or 1)
+        except (TypeError, ValueError):
+            out[node["id"]] = 1.0
+    return out
+
+
+async def _panel_days(panel, days: list[datetime]) -> tuple[list[int], list[float], int, dict]:
+    """This panel's server traffic on each day, the same with each node's
+    coefficient applied (what its users were charged), how many days couldn't
+    be read, and the coefficients used."""
     gate = asyncio.Semaphore(_PARALLEL)
     missing = 0
 
-    async def one(start: datetime) -> int:
+    async def one(start: datetime) -> dict:
         nonlocal missing
         key = (panel.id, start.isoformat())
         if key in _day_cache:
@@ -64,15 +93,20 @@ async def _panel_days(panel, days: list[datetime]) -> tuple[list[int], int]:
             )
         if used is None:
             missing += 1
-            return 0
+            return {}
         # An empty answer may be Marzban having nothing yet rather than a
         # quiet day, so only real traffic is kept for good.
-        if used > 0:
+        if sum(used.values()) > 0:
             _day_cache[key] = used
         return used
 
-    values = await asyncio.gather(*(one(d) for d in days))
-    return list(values), missing
+    coefs, per_day = await asyncio.gather(
+        asyncio.to_thread(_coefficients, panel.url, panel.username, panel.password),
+        asyncio.gather(*(one(d) for d in days)),
+    )
+    raw = [sum(day.values()) for day in per_day]
+    billed = [sum(v * (1.0 if k == MASTER else coefs.get(k, 1.0)) for k, v in day.items()) for day in per_day]
+    return raw, billed, missing, coefs
 
 
 def _trend(values: list[float]) -> tuple[float, float]:
@@ -88,11 +122,20 @@ def _trend(values: list[float]) -> tuple[float, float]:
     return mean_y - slope * mean_x, slope
 
 
-def _money(used_bytes: float, cost: float, sell: float) -> dict:
+def _money(used_bytes: float, billed_bytes: float, cost: float, sell: float) -> dict:
+    """Sales on what users were charged (coefficients applied); cost on what
+    the servers actually carried."""
     gb = used_bytes / GB
-    revenue = gb * sell
+    billed_gb = billed_bytes / GB
+    revenue = billed_gb * sell
     spent = gb * cost
-    return {"gb": gb, "revenue": round(revenue), "cost": round(spent), "profit": round(revenue - spent)}
+    return {
+        "gb": gb,
+        "billed_gb": billed_gb,
+        "revenue": round(revenue),
+        "cost": round(spent),
+        "profit": round(revenue - spent),
+    }
 
 
 async def build_report(db: Session, now: datetime | None = None) -> dict:
@@ -102,27 +145,41 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
 
     panels = [p for p in crud.get_all_panels(db) if p.panel_type == "marzban" and p.is_active]
     totals = [0] * DAYS
+    billed = [0.0] * DAYS
     missing = 0
-    for panel_days, panel_missing in await asyncio.gather(*(_panel_days(p, days) for p in panels)):
+    coefficients = []
+    results = await asyncio.gather(*(_panel_days(p, days) for p in panels))
+    for panel, (raw_days, billed_days, panel_missing, coefs) in zip(panels, results):
         missing += panel_missing
-        totals = [a + b for a, b in zip(totals, panel_days)]
+        totals = [a + b for a, b in zip(totals, raw_days)]
+        billed = [a + b for a, b in zip(billed, billed_days)]
+        coefficients += [
+            {"panel": panel.name, "node_id": node_id, "coefficient": c} for node_id, c in coefs.items() if c != 1
+        ]
 
     intercept, slope = _trend([float(t) for t in totals])
     forecast = [max(0.0, intercept + slope * (DAYS + i)) for i in range(DAYS)]
+    b_intercept, b_slope = _trend(billed)
+    billed_forecast = [max(0.0, b_intercept + b_slope * (DAYS + i)) for i in range(DAYS)]
     past_total = sum(totals)
     next_total = sum(forecast)
+    past_billed = sum(billed)
+    next_billed = sum(billed_forecast)
     past_avg = past_total / DAYS
 
     settings = get_settings()
     cost = float(settings.get("price_cost_per_gb") or 0)
     sell = float(settings.get("price_sell_per_gb") or 0)
-    last30 = _money(past_total, cost, sell)
-    next30 = _money(next_total, cost, sell)
+    last30 = _money(past_total, past_billed, cost, sell)
+    next30 = _money(next_total, next_billed, cost, sell)
 
     return {
         "generated_at": now.isoformat(),
         "panels": [p.name for p in panels],
         "days_unread": missing,
+        # Nodes whose traffic Marzban charges users at other than 1x. Applied
+        # at today's values to every day, since Marzban keeps no history of them.
+        "coefficients": coefficients,
         "prices": {"cost_per_gb": cost, "sell_per_gb": sell},
         "daily": [
             {"date": local(d).strftime("%Y-%m-%d"), "used": int(t)} for d, t in zip(days, totals)
@@ -138,8 +195,8 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
             "per_day_percent": (slope / past_avg * 100) if past_avg else None,
             "next_vs_last_percent": ((next_total - past_total) / past_total * 100) if past_total else None,
         },
-        "last30": {"used": int(past_total), "avg_per_day": int(past_avg), **last30},
-        "next30": {"used": int(next_total), "avg_per_day": int(next_total / DAYS), **next30},
+        "last30": {"used": int(past_total), "billed": int(past_billed), "avg_per_day": int(past_avg), **last30},
+        "next30": {"used": int(next_total), "billed": int(next_billed), "avg_per_day": int(next_total / DAYS), **next30},
         "monthly_average": {
             "revenue": round((last30["revenue"] + next30["revenue"]) / 2),
             "cost": round((last30["cost"] + next30["cost"]) / 2),
