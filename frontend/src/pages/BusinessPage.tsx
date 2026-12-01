@@ -122,7 +122,9 @@ export function BusinessPage() {
     }
 
     const pricesSet = !!report && (report.prices.sell_per_gb > 0 || report.prices.cost_per_gb > 0)
-    const withCoefficients = !!report && (report.coefficients?.length ?? 0) > 0
+    // A coefficient now, or on any of the days shown (one since set back to 1).
+    const withCoefficients =
+        !!report && ((report.coefficients?.length ?? 0) > 0 || report.daily.some((d) => d.billed !== d.used))
     const hasUsage = !!report && report.last30.used > 0
 
     return (
@@ -202,13 +204,25 @@ export function BusinessPage() {
                         <Tile
                             title="سود ۳۰ روز گذشته"
                             value={pricesSet ? toman(report.last30.profit) : '—'}
-                            sub={<>مصرف {traffic(report.last30.used)}</>}
+                            sub={
+                                withCoefficients ? (
+                                    <>حجم فروش {traffic(report.last30.billed)} · ترافیک سرورها {traffic(report.last30.used)}</>
+                                ) : (
+                                    <>مصرف {traffic(report.last30.used)}</>
+                                )
+                            }
                             icon={Coins}
                         />
                         <Tile
                             title="سود پیش‌بینی ۳۰ روز آینده"
                             value={pricesSet ? toman(report.next30.profit) : '—'}
-                            sub={<>مصرف پیش‌بینی {traffic(report.next30.used)}</>}
+                            sub={
+                                withCoefficients ? (
+                                    <>حجم فروش {traffic(report.next30.billed)} · ترافیک سرورها {traffic(report.next30.used)}</>
+                                ) : (
+                                    <>مصرف پیش‌بینی {traffic(report.next30.used)}</>
+                                )
+                            }
                             icon={Coins}
                         />
                         <Tile
@@ -217,12 +231,12 @@ export function BusinessPage() {
                             sub={
                                 hasUsage ? (
                                     <>
-                                        هر روز{' '}
+                                        {withCoefficients ? 'فروش' : 'مصرف'} ۳۰ روز آینده نسبت به ۳۰ روز گذشته · ترافیک هر روز{' '}
                                         <Ltr>
                                             {report.growth.per_day_bytes >= 0 ? '+' : '−'}
                                             {formatTraffic(Math.abs(report.growth.per_day_bytes))}
                                         </Ltr>{' '}
-                                        (<Ltr>{percent(report.growth.per_day_percent, 2)}</Ltr>) نسبت به روز قبل؛ ۳۰ روز آینده نسبت به ۳۰ روز گذشته
+                                        (<Ltr>{percent(report.growth.per_day_percent, 2)}</Ltr>) نسبت به روز قبل
                                     </>
                                 ) : (
                                     'هنوز مصرفی ثبت نشده'
@@ -242,8 +256,33 @@ export function BusinessPage() {
                         </CardHeader>
                         <CardContent>
                             <LineChart
-                                actual={report.daily.map((d) => ({ label: shortDate(d.date), title: longDate(d.date), value: d.used }))}
-                                forecast={report.forecast.map((d) => ({ label: shortDate(d.date), title: longDate(d.date), value: d.used }))}
+                                days={[...report.daily, ...report.forecast].map((d) => ({ label: shortDate(d.date), title: longDate(d.date) }))}
+                                series={
+                                    withCoefficients
+                                        ? [
+                                              // What sells first: it is what the money figures follow.
+                                              {
+                                                  name: 'با ضریب (فروش)',
+                                                  color: 'hsl(var(--brand-blue))',
+                                                  actual: report.daily.map((d) => d.billed),
+                                                  forecast: report.forecast.map((d) => d.billed),
+                                              },
+                                              {
+                                                  name: 'ترافیک سرورها',
+                                                  color: 'hsl(var(--muted-foreground))',
+                                                  actual: report.daily.map((d) => d.used),
+                                                  forecast: report.forecast.map((d) => d.used),
+                                              },
+                                          ]
+                                        : [
+                                              {
+                                                  name: 'مصرف',
+                                                  color: 'hsl(var(--brand-blue))',
+                                                  actual: report.daily.map((d) => d.used),
+                                                  forecast: report.forecast.map((d) => d.used),
+                                              },
+                                          ]
+                                }
                                 format={(v) => formatTraffic(v)}
                                 forecastLabel="پیش‌بینی"
                             />
@@ -278,12 +317,13 @@ export function BusinessPage() {
                                 {report.last30.gb > 0 && ` هر روز به‌طور میانگین ${(report.last30.gb / 30).toLocaleString('fa-IR', { maximumFractionDigits: 0 })} گیگابایت مصرف شده است.`}
                             </p>
                             <p className="mt-2 text-xs leading-6 text-muted-foreground">
-                                ضریب مصرف نودها: فروش با حجمی حساب می‌شود که مرزبان با ضریب هر نود از یوزرها کم می‌کند، و هزینه با ترافیک واقعی سرورها.
+                                ضریب مصرف نودها: فروش و رشد مصرف با حجمی حساب می‌شوند که مرزبان با ضریب هر نود از یوزرها کم می‌کند، و هزینه با ترافیک واقعی سرورها.
+                                هر روز با ضریبی حساب می‌شود که همان روز فعال بوده؛ پنل هر ۱۰ دقیقه تغییر ضریب‌ها را ثبت می‌کند (روزهای قبل از اولین ثبت با ضریب فعلی حساب می‌شوند).
                                 {withCoefficients
                                     ? ` ضریب‌های فعلی: ${report.coefficients
                                           .map((c) => `نود ${c.node_id.toLocaleString('fa-IR')}${report.panels.length > 1 ? ` (${c.panel})` : ''} × ${c.coefficient.toLocaleString('fa-IR')}`)
-                                          .join('، ')}. ضریب امروز برای همه‌ی روزها به کار رفته، چون مرزبان سابقه‌ی تغییر ضریب را نگه نمی‌دارد.`
-                                    : ' همه‌ی نودها ضریب ۱ دارند.'}
+                                          .join('، ')}.`
+                                    : ' الان همه‌ی نودها ضریب ۱ دارند.'}
                             </p>
                         </CardContent>
                     </Card>

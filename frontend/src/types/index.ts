@@ -458,9 +458,9 @@ export interface BusinessReport {
     coefficients: { panel: string; node_id: number; coefficient: number }[]
     prices: { cost_per_gb: number; sell_per_gb: number }
     /** Last 30 finished local days, oldest first; `used` in bytes. */
-    daily: { date: string; used: number }[]
+    daily: { date: string; used: number; billed: number }[]
     /** The next 30 days on the trend, from today. */
-    forecast: { date: string; used: number }[]
+    forecast: { date: string; used: number; billed: number }[]
     growth: {
         per_day_bytes: number
         per_day_percent: number | null

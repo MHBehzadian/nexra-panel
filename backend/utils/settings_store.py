@@ -39,6 +39,10 @@ DEFAULTS = {
     # bandwidth) and what we sell it for.
     "price_cost_per_gb": 0,
     "price_sell_per_gb": 0,
+    # Every change of a Marzban node's usage coefficient, as the panel saw it
+    # (see utils/business.py): {panel id: [{"since": ISO UTC, "coefs": {node
+    # id: coefficient}}]}, oldest first. Marzban keeps only the current one.
+    "node_coefficient_history": {},
     "festival_enabled": True,
     "festival_ends_at": "2026-11-27T23:59:00+03:30",
 }
