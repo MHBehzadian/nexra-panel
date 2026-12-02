@@ -329,6 +329,8 @@ export interface BotPaySettings {
 
 export interface BotAutopay {
     mode: 'off' | 'no_review' | 'sms'
+    // with sms: "unique" = price + a few toman per order, "exact" = the price itself
+    amount_mode?: 'unique' | 'exact'
     enabled: boolean
     last_seen: string
     device: string

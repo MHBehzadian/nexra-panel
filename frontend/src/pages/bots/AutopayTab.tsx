@@ -23,6 +23,20 @@ const MODES: Array<{ v: BotAutopay['mode']; title: string; hint: string; badge?:
     },
 ]
 
+const AMOUNT_MODES: Array<{ v: 'unique' | 'exact'; title: string; hint: string; badge?: string }> = [
+    {
+        v: 'unique',
+        title: 'تأیید خودکار رمزنگاری‌شده',
+        badge: 'توصیه‌شده',
+        hint: 'چند تومان به مبلغ هر سفارش اضافه می‌شود تا هر سفارش عدد مخصوص خودش را داشته باشد؛ فقط واریزی که دقیقاً همان عدد باشد، همان سفارش را تأیید می‌کند.',
+    },
+    {
+        v: 'exact',
+        title: 'تأیید خودکار بدون رمزنگاری',
+        hint: 'همان قیمت اصلی به مشتری گفته می‌شود و اولین واریز با همین مبلغ، قدیمی‌ترین سفارشِ منتظرِ آن مبلغ را تأیید می‌کند. اگر دو مشتری هم‌زمان منتظر یک مبلغ باشند، ممکن است پرداخت یکی به حساب دیگری ثبت شود.',
+    },
+]
+
 const SMS_STATUS: Record<string, string> = {
     matched: 'شارژ شد',
     new: 'در حال بررسی',
@@ -104,6 +118,45 @@ export function AutopayTab({ api, superadmin }: { api: BotAPI; superadmin: boole
                             </span>
                         </button>
                     ))}
+                    {a.mode === 'sms' && (
+                        <div className="space-y-2 rounded-xl border border-border p-3">
+                            <div className="text-sm font-semibold">مبلغی که به مشتری گفته می‌شود</div>
+                            {AMOUNT_MODES.map((m) => {
+                                const cur = (a.amount_mode || 'unique') === m.v
+                                return (
+                                    <button
+                                        key={m.v}
+                                        disabled={act.busy}
+                                        onClick={async () => {
+                                            if (cur) return
+                                            const r = await act.run(() => api.put<BotAutopay>('autopay', { amount_mode: m.v }), 'ذخیره شد')
+                                            if (r && r !== true) remote.setData(r)
+                                        }}
+                                        className={
+                                            'flex w-full items-start gap-3 rounded-lg border p-2.5 text-right transition ' +
+                                            (cur ? 'border-primary bg-primary/5' : 'border-border hover:bg-accent/40')
+                                        }
+                                    >
+                                        <span
+                                            className={
+                                                'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ' +
+                                                (cur ? 'border-primary' : 'border-muted-foreground/40')
+                                            }
+                                        >
+                                            {cur && <span className="h-2 w-2 rounded-full bg-primary" />}
+                                        </span>
+                                        <span className="space-y-0.5">
+                                            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                                                {m.title}
+                                                {m.badge && <Badge variant="success">{m.badge}</Badge>}
+                                            </span>
+                                            <span className="block text-xs leading-6 text-muted-foreground">{m.hint}</span>
+                                        </span>
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    )}
                     {a.mode === 'sms' && (
                         <div className="grid grid-cols-2 gap-3 pt-1 text-sm md:grid-cols-4">
                             <div className="rounded-lg bg-muted/40 p-3">
