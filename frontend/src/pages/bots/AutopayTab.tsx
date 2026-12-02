@@ -121,6 +121,9 @@ export function AutopayTab({ api, superadmin }: { api: BotAPI; superadmin: boole
                     {a.mode === 'sms' && (
                         <div className="space-y-2 rounded-xl border border-border p-3">
                             <div className="text-sm font-semibold">مبلغی که به مشتری گفته می‌شود</div>
+                            <p className="text-xs leading-6 text-muted-foreground">
+                                در هر دو حالت مشتری یک ساعت برای واریز وقت دارد؛ بعد از آن سفارش منقضی می‌شود و به مشتری پیام داده می‌شود.
+                            </p>
                             {AMOUNT_MODES.map((m) => {
                                 const cur = (a.amount_mode || 'unique') === m.v
                                 return (
