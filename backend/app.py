@@ -57,3 +57,8 @@ async def _start_background_tasks():
     from backend.services.marzban.sync import marzban_sync_loop
 
     asyncio.create_task(marzban_sync_loop())
+
+    # Record node usage coefficient changes for the business report
+    from backend.utils.business import coefficient_watch_loop
+
+    asyncio.create_task(coefficient_watch_loop())

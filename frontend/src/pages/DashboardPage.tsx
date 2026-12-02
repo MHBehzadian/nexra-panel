@@ -29,6 +29,8 @@ import { DashboardData, ClientsOutput, MarzbanOverview, MarzbanPeriod, MARZBAN_P
 import { Donut, Gauge, SEGMENT_COLORS } from '@/components/charts/Donut'
 import { SegmentedBar } from '@/components/charts/SegmentedBar'
 import { useBannerImage } from '@/hooks/useBannerImage'
+import { useFestival } from '@/hooks/useFestival'
+import { FestivalSlider } from '@/components/festival/FestivalSlider'
 import { ManageServersDialog } from './components/ManageServersDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -66,6 +68,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog'
 import { UserFormDialog } from './components/UserFormDialog'
+import { SendSubscriptionButton } from './components/SendSubscriptionButton'
 
     function buildSubUrl(subUrl?: string, subId?: string) {
         if (!subUrl || !subId) return ''
@@ -278,6 +281,7 @@ function NewsCarousel({ items }: { items: NewsFeedItem[] }): JSX.Element {
 }
 
 export function DashboardPage() {
+    const { festival, live: festivalLive } = useFestival()
     const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -486,7 +490,11 @@ export function DashboardPage() {
                 user.sub_id || '',
                 !user.status, // Toggle status
                 user.flow || '',
-                user.id?.toString()
+                user.id?.toString(),
+                undefined,
+                // Disabling an on-hold user disables it; enabling a disabled
+                // user makes it active, as Marzban itself does.
+                null
             )
             fetchDashboardData()
         } catch (err: any) {
@@ -958,8 +966,14 @@ export function DashboardPage() {
                 a banner image is meant to be the whole visual, not a picture
                 inside another frame - so there's nothing here but the
                 carousel itself. */}
-            {userRole === 'admin' && dashboardData?.news && dashboardData.news.length > 0 && (
-                <NewsCarousel items={dashboardData.news} />
+            {/* While the Black Friday festival is on, its countdown slider
+                stands in for the news, for admins and the superadmin alike. */}
+            {festivalLive && festival ? (
+                <FestivalSlider festival={festival} />
+            ) : (
+                userRole === 'admin' && dashboardData?.news && dashboardData.news.length > 0 && (
+                    <NewsCarousel items={dashboardData.news} />
+                )
             )}
 
 
@@ -1085,7 +1099,7 @@ export function DashboardPage() {
                                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                 <Input
                                     type="text"
-                                    placeholder="Search users by email or username..."
+                                    placeholder="Search users by username or note..."
                                     value={searchQuery}
                                     onChange={(e) => {
                                         setSearchQuery(e.target.value)
@@ -1103,7 +1117,8 @@ export function DashboardPage() {
                             const filteredUsers = dashboardData.users.filter(user => {
                                 // Search filter
                                 const matchesSearch = user.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                                    (user.uuid && user.uuid.toLowerCase().includes(searchQuery.toLowerCase()))
+                                    (user.uuid && user.uuid.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                                    (user.note && user.note.toLowerCase().includes(searchQuery.toLowerCase()))
                                 
                                 if (!matchesSearch) return false
                                 
@@ -1286,6 +1301,8 @@ export function DashboardPage() {
                 }}
                 user={selectedUser}
                 existingUsernames={(dashboardData?.users || []).map((u) => u.username)}
+                supportsNote={dashboardData?.panel_type === 'marzban'}
+                supportsOnHold={dashboardData?.panel_type === 'marzban'}
             />
 
             {/* Delete Confirmation Dialog */}
@@ -1410,7 +1427,18 @@ function DetailsRow({
                         />
                     </button>
                 </TableCell>
-                <TableCell className="font-mono text-sm">{user.username}</TableCell>
+                <TableCell className="font-mono text-sm">
+                    {user.username}
+                    {user.note && (
+                        <div
+                            dir="auto"
+                            title={user.note}
+                            className="font-sans text-xs text-muted-foreground truncate max-w-[16rem]"
+                        >
+                            {user.note}
+                        </div>
+                    )}
+                </TableCell>
                 <TableCell>
                     <div className="space-y-1">
                         <div className="text-sm font-medium">
@@ -1429,7 +1457,12 @@ function DetailsRow({
                     </div>
                 </TableCell>
                 <TableCell>
-                    {user.expiry_date_unix ? (
+                    {user.on_hold ? (
+                        <div className="space-y-1">
+                            <div className="text-sm">{user.on_hold_days ?? '?'} days</div>
+                            <div className="text-xs text-muted-foreground">from first connection</div>
+                        </div>
+                    ) : user.expiry_date_unix ? (
                         <div className="space-y-1">
                             <div className="text-sm">{formatDate(user.expiry_date_unix)}</div>
                             <div className={cn(
@@ -1452,7 +1485,7 @@ function DetailsRow({
                         <Badge className="bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">Online</Badge>
                     ) : (
                         <Badge variant={user.status ? 'default' : 'destructive'}>
-                            {user.status ? 'Active' : 'Inactive'}
+                            {user.on_hold ? 'On hold' : user.status ? 'Active' : 'Inactive'}
                         </Badge>
                     )}
                 </TableCell>
@@ -1515,6 +1548,9 @@ function DetailsRow({
                                         QR Code
                                     </Button>
                                 )}
+                                {subUrl && user.sub_id && (
+                                    <SendSubscriptionButton user={user} link={buildSubUrl(subUrl, user.sub_id)} />
+                                )}
                                 <Button size="sm" variant="outline" onClick={onEdit}>
                                     <Edit2 className="h-4 w-4 mr-2" />
                                     Edit
@@ -1570,6 +1606,9 @@ function MobileUserCard({
                 {/* Left: Name & Traffic */}
                 <div className="flex-1 min-w-0">
                     <span className="font-medium text-sm truncate block">{user.username}</span>
+                    {user.note && (
+                        <span dir="auto" className="text-xs text-muted-foreground truncate block">{user.note}</span>
+                    )}
                     <div className="flex items-center gap-2 mt-1">
                         <span className="text-xs text-muted-foreground">
                             {bytesToGB(trafficUsed).toFixed(1)} / {bytesToGB(user.data_limit).toFixed(1)} GB
@@ -1592,7 +1631,7 @@ function MobileUserCard({
                         <Badge className="text-xs bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">Online</Badge>
                     ) : (
                         <Badge variant={user.status ? 'default' : 'destructive'} className="text-xs">
-                            {user.status ? 'Active' : 'Inactive'}
+                            {user.on_hold ? 'On hold' : user.status ? 'Active' : 'Inactive'}
                         </Badge>
                     )}
                     <ChevronDown
@@ -1623,7 +1662,9 @@ function MobileUserCard({
                     {/* Expiry */}
                     <div className="text-sm">
                         <p className="text-xs text-muted-foreground">Expiry Date</p>
-                        {user.expiry_date_unix ? (
+                        {user.on_hold ? (
+                            <span className="font-medium">{user.on_hold_days ?? '?'} days from first connection</span>
+                        ) : user.expiry_date_unix ? (
                             <div className="flex items-center gap-2">
                                 <span className="font-medium">{formatDate(user.expiry_date_unix)}</span>
                                 <span className={cn(
@@ -1690,6 +1731,14 @@ function MobileUserCard({
                                 <QrCode className="h-3 w-3 mr-1" />
                                 QR
                             </Button>
+                        )}
+                        {subUrl && user.sub_id && (
+                            <SendSubscriptionButton
+                                user={user}
+                                link={buildSubUrl(subUrl, user.sub_id)}
+                                className="flex-1 min-w-[80px]"
+                                iconClassName="h-3 w-3 mr-1"
+                            />
                         )}
                         <Button
                             size="sm"

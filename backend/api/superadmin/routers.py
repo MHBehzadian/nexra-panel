@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, status, UploadFile, File, Form
 from fastapi.responses import JSONResponse, FileResponse
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 import os
 
 from backend.schema.output import (
@@ -37,10 +38,14 @@ from backend.utils.settings_store import (
     save_logo,
     get_node_names,
     set_panel_node_names,
+    parse_festival_end,
+    save_festival_banner,
+    delete_festival_banner,
 )
 from backend.utils.banners import save_banner, delete_banner, get_banner_path
 from backend.utils.telegram import send_backup_to_telegram
 from backend.utils.servers import server_status
+from backend.utils.business import build_report
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"])
 
@@ -772,6 +777,29 @@ async def update_marzban_node_names(
     return ResponseModel(success=True, message="Node names saved", data=names)
 
 
+class BusinessPricesInput(BaseModel):
+    cost_per_gb: float = Field(ge=0, le=100_000_000)
+    sell_per_gb: float = Field(ge=0, le=100_000_000)
+
+
+@router.get("/business", description="Usage growth, forecast and income for the superadmin")
+async def get_business_report(
+    db: Session = Depends(get_db),
+    admin: dict = Depends(get_current_superadmin),
+):
+    return ResponseModel(success=True, message="Report built", data=await build_report(db))
+
+
+@router.put("/business/prices", description="Cost and sale price per GB for the business report")
+async def set_business_prices(
+    payload: BusinessPricesInput,
+    admin: dict = Depends(get_current_superadmin),
+):
+    update_settings({"price_cost_per_gb": payload.cost_per_gb, "price_sell_per_gb": payload.sell_per_gb})
+    logger.info(f"Business prices set: cost {payload.cost_per_gb}, sell {payload.sell_per_gb}")
+    return ResponseModel(success=True, message="Prices saved", data=payload.model_dump())
+
+
 @router.get("/settings", description="Get panel settings")
 async def get_panel_settings(admin: dict = Depends(get_current_superadmin)):
     return ResponseModel(
@@ -786,7 +814,17 @@ async def update_panel_settings(
     payload: SettingsInput,
     admin: dict = Depends(get_current_superadmin),
 ):
-    data = update_settings(payload.model_dump(exclude_unset=True))
+    patch = payload.model_dump(exclude_unset=True)
+    if patch.get("festival_ends_at") is not None:
+        try:
+            ends_at = parse_festival_end(patch["festival_ends_at"])
+        except ValueError:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"success": False, "message": "Festival end time is not a valid date"},
+            )
+        patch["festival_ends_at"] = ends_at.isoformat() if ends_at else ""
+    data = update_settings(patch)
     logger.info("Panel settings updated")
     return ResponseModel(
         success=True,
@@ -811,6 +849,37 @@ async def upload_login_logo(
     save_logo(content)
     logger.info("Login logo updated")
     return ResponseModel(success=True, message="Logo updated successfully")
+
+
+@router.post(
+    "/settings/festival-banner",
+    description="Upload the festival's second dashboard slide",
+    response_model=ResponseModel,
+)
+async def upload_festival_banner(
+    file: UploadFile = File(...),
+    admin: dict = Depends(get_current_superadmin),
+):
+    content = await file.read()
+    if not content or not (file.content_type or "").startswith("image/"):
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"success": False, "message": "Only image files are allowed"},
+        )
+    save_festival_banner(content)
+    logger.info("Festival banner updated")
+    return ResponseModel(success=True, message="Festival banner updated successfully")
+
+
+@router.delete(
+    "/settings/festival-banner",
+    description="Remove the festival's dashboard banner",
+    response_model=ResponseModel,
+)
+async def remove_festival_banner(admin: dict = Depends(get_current_superadmin)):
+    delete_festival_banner()
+    logger.info("Festival banner removed")
+    return ResponseModel(success=True, message="Festival banner removed")
 
 
 @router.post(

@@ -23,6 +23,14 @@ class AdminOutput(BaseModel):
     expiry_date: Optional[datetime]
     telegram_id: Optional[int] = None
     suspended_reason: Optional[str] = None
+    white_label: bool = False
+    parent_id: Optional[int] = None
+    can_create_subpanels: bool = False
+    # Read by the edit form. Without them it opened with no inbound ticked and
+    # no flow, and saving wiped both — leaving an admin whose new users had no
+    # configuration.
+    marzban_inbounds: Optional[str] = None
+    inbound_flow: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -88,6 +96,12 @@ class ClientsOutput(BaseModel):
     expiry_date_unix: Optional[int]
     sub_id: Optional[str] = None
     flow: Optional[str] = None
+    # Marzban only: "" when the user has none. None means the panel type has
+    # no notes, and the UI hides the field.
+    note: Optional[str] = None
+    # Marzban only: waiting for its first connection to start its days.
+    on_hold: bool = False
+    on_hold_days: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -104,3 +118,6 @@ class TelegramBotOutput(BaseModel):
     bot_username: Optional[str] = None
     is_active: bool = True
     created_at: Optional[datetime] = None
+    # When its next monthly server-fee invoice goes out (bot assigned to an
+    # admin and active), else None.
+    next_fee_at: Optional[datetime] = None

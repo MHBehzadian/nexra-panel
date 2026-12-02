@@ -42,6 +42,9 @@ def add_admin(db: Session, admin_input: AdminInput) -> None:
         delete_return_traffic=admin_input.delete_return_traffic,
         expiry_date=admin_input.expiry_date,
         telegram_id=admin_input.telegram_id,
+        white_label=admin_input.white_label,
+        parent_id=admin_input.parent_id,
+        can_create_subpanels=admin_input.can_create_subpanels,
     )
     db.add(admin)
     db.commit()
@@ -93,7 +96,8 @@ def update_admin_values(
         else admin.hashed_password
     )
     if admin:
-        if admin.panel != admin_input.panel:
+        panel_changed = admin.panel != admin_input.panel
+        if panel_changed:
             # The ledger describes the users on the old panel; left in place,
             # the next sync would see them all as deleted and refund them.
             forget_marzban_ledger(db, admin)
@@ -103,7 +107,11 @@ def update_admin_values(
         admin.panel = admin_input.panel
         admin.inbound_id = admin_input.inbound_id
         admin.inbound_flow = admin_input.flow
-        admin.marzban_inbounds = admin_input.marzban_inbounds
+        # Kept when none is sent: an edit form that couldn't load the panel's
+        # inbound list sends none, and a Marzban admin without inbounds makes
+        # users with no configuration at all.
+        if admin_input.marzban_inbounds or panel_changed:
+            admin.marzban_inbounds = admin_input.marzban_inbounds
         if admin_input.marzban_password:
             admin.marzban_password = admin_input.marzban_password
         if admin_input.traffic_before is None:
@@ -115,6 +123,10 @@ def update_admin_values(
         admin.delete_return_traffic = admin_input.delete_return_traffic
         admin.expiry_date = admin_input.expiry_date
         admin.telegram_id = admin_input.telegram_id
+        if admin_input.white_label is not None:
+            admin.white_label = admin_input.white_label
+        if admin_input.can_create_subpanels is not None:
+            admin.can_create_subpanels = admin_input.can_create_subpanels
         db.commit()
         return True
     return False

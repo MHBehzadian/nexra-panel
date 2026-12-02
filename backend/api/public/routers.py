@@ -11,6 +11,8 @@ from backend.utils.settings_store import (
     get_public_branding,
     get_logo_path,
     logo_media_type,
+    get_festival_banner_path,
+    image_media_type,
 )
 from backend.utils.banners import get_banner_path, banner_media_type
 
@@ -36,7 +38,9 @@ async def read_dashboard_data(
     if current_admin["role"] == "admin":
         admin_data = crud.get_admin_by_username(db, current_admin["username"])
         panel_data = crud.get_panel_by_name(db, admin_data.panel)
-        news_data = crud.get_news(db)
+        white_label = bool(admin_data.white_label)
+        # Announcements are written to our own resellers and talk about us.
+        news_data = [] if white_label else crud.get_news(db)
         _, users = await get_all_users_from_panel(
             admin_username=current_admin["username"], db=db
         )
@@ -57,6 +61,8 @@ async def read_dashboard_data(
                     for news in news_data
                 ],
                 "sub_url": panel_data.sub_url,
+                "panel_type": panel_data.panel_type,
+                "white_label": white_label,
                 "users": users,
             },
         )
@@ -82,6 +88,17 @@ async def get_banner(
             content={"success": False, "message": "No banner set"},
         )
     return FileResponse(path, media_type=banner_media_type(news_id))
+
+
+@router.get("/festival-banner", description="The festival's dashboard banner (if set)")
+async def get_festival_banner():
+    path = get_festival_banner_path()
+    if not path:
+        return JSONResponse(
+            status_code=404,
+            content={"success": False, "message": "No festival banner set"},
+        )
+    return FileResponse(path, media_type=image_media_type(path))
 
 
 @router.get("/logo", description="Custom login logo (if set)")

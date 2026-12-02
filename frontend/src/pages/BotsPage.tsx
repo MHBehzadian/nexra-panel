@@ -14,7 +14,7 @@ import {
     Megaphone,
     Server,
 } from 'lucide-react'
-import { botAPI, botsAPI, BotInfo, TelegramBot } from '@/lib/bots-api'
+import { botAPI, botsAPI, BotInfo, describeNextFee, TelegramBot } from '@/lib/bots-api'
 import { getUserRole } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { BotName, ErrorBox, Loading, errorText, sameAsUsername } from './bots/common'
@@ -168,6 +168,11 @@ export function BotsPage() {
                                 </a>
                             )}
                             {info && <span className="text-xs text-muted-foreground">نسخه <span dir="ltr">{info.version}</span></span>}
+                            {describeNextFee(current.next_fee_at) && (
+                                <span className="text-xs text-muted-foreground">
+                                    · فاکتور بعدی هزینه‌ی سرور: <b className="text-foreground">{describeNextFee(current.next_fee_at)}</b>
+                                </span>
+                            )}
                         </div>
                     )}
                     <ErrorBox error={infoError} />

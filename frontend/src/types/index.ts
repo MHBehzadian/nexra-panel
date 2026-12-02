@@ -6,6 +6,8 @@ export interface DecodedToken {
     role: 'admin' | 'superadmin'
     panel: string
     exp: number
+    // Admins only: a reseller's panel that must show nothing of Nexra.
+    white_label?: boolean
 }
 
 // Login Form
@@ -97,6 +99,14 @@ export const adminSchema = z.object({
     telegram_id: z
         .union([z.number(), z.null()])
         .optional(),
+
+    white_label: z
+        .boolean()
+        .default(false),
+
+    can_create_subpanels: z
+        .boolean()
+        .default(false),
 })
     .superRefine((val, ctx) => {
         // If panel is 3x-ui, flow must be provided (not null/empty)
@@ -119,6 +129,8 @@ export interface AdminOutput {
     marzban_inbounds: string | null
     marzban_password: string | null
     flow?: string | null
+    // What the API calls the admin's flow (3x-ui / tx-ui).
+    inbound_flow?: string | null
     traffic: number
     initial_traffic: number
     update_return_traffic: boolean | false
@@ -127,6 +139,12 @@ export interface AdminOutput {
     telegram_id?: number | null
     // Set while the top-up bot has the panel locked ("unpaid" or "manual").
     suspended_reason?: string | null
+    // Shows nothing of Nexra; made by a reseller for a colleague of theirs.
+    white_label?: boolean
+    // The panel this one was made from, when a reseller made it in the bot.
+    parent_id?: number | null
+    // May make panels for colleagues from the top-up bot.
+    can_create_subpanels?: boolean
 }
 
 // Panel Form
@@ -221,6 +239,14 @@ export const userSchema = z.object({
         .union([z.string(), z.number()])
         .optional()
         .nullable(),
+
+    note: z
+        .string()
+        .max(500, 'Maximum 500 characters')
+        .optional(),
+
+    // Count the days from the first connection (Marzban "on hold").
+    onHold: z.boolean().optional(),
 })
 
 export type UserFormData = z.infer<typeof userSchema>
@@ -238,6 +264,11 @@ export interface ClientsOutput {
     expiry_date_unix: number | null
     sub_id?: string
     flow?: string
+    // Marzban only ("" when empty); null/absent for panels without notes.
+    note?: string | null
+    // Marzban only: its days start at the first connection.
+    on_hold?: boolean
+    on_hold_days?: number | null
 }
 
 // API Response Types
@@ -350,6 +381,8 @@ export interface DashboardData {
     expiry_time?: string
     news?: NewsFeedItem[]
     sub_url?: string
+    panel_type?: string
+    white_label?: boolean
     users?: ClientsOutput[]
     admins?: AdminOutput[]
     panels?: PanelOutput[]
@@ -401,4 +434,39 @@ export interface NodeNamesPanel {
     reachable: boolean
     /** key is Marzban's node id, or "master"; name is '' when not renamed. */
     nodes: { key: string; marzban_name: string; name: string }[]
+}
+
+// Superadmin business report (GET /superadmin/business)
+export interface BusinessMoney {
+    /** What the servers carried (bytes): the cost side. */
+    used: number
+    /** The same with node usage coefficients applied, as users are charged: the sales side. */
+    billed: number
+    avg_per_day: number
+    gb: number
+    billed_gb: number
+    revenue: number
+    cost: number
+    profit: number
+}
+
+export interface BusinessReport {
+    generated_at: string
+    panels: string[]
+    days_unread: number
+    /** Nodes Marzban charges at other than 1x (node_id: Marzban's id). */
+    coefficients: { panel: string; node_id: number; coefficient: number }[]
+    prices: { cost_per_gb: number; sell_per_gb: number }
+    /** Last 30 finished local days, oldest first; `used` in bytes. */
+    daily: { date: string; used: number; billed: number }[]
+    /** The next 30 days on the trend, from today. */
+    forecast: { date: string; used: number; billed: number }[]
+    growth: {
+        per_day_bytes: number
+        per_day_percent: number | null
+        next_vs_last_percent: number | null
+    }
+    last30: BusinessMoney
+    next30: BusinessMoney
+    monthly_average: { revenue: number; cost: number; profit: number }
 }

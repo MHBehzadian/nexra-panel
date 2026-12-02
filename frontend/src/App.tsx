@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { Sidebar } from '@/components/Sidebar'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
+import { BusinessPage } from '@/pages/BusinessPage'
 import { AdminsPage } from '@/pages/AdminsPage'
 import { PanelsPage } from '@/pages/PanelsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
@@ -13,6 +14,15 @@ import { BotsPage } from '@/pages/BotsPage'
 import { TopupBotPage } from '@/pages/TopupBotPage'
 import { Menu, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useFestival } from '@/hooks/useFestival'
+import { applyTheme } from '@/hooks/useTheme'
+import { isWhiteLabel } from '@/lib/auth'
+
+// The name in the browser tab and the mobile menu. index.html says Nexra Panel
+// before any script runs; a white-label panel replaces it as soon as it loads.
+function appTitle(): string {
+    return isWhiteLabel() ? 'Panel' : 'Nexra Panel'
+}
 
 // BASE_URL carries a trailing slash ("/dashboard/"), and React Router only
 // strips a basename when the URL starts with it in full — so a bare
@@ -45,6 +55,17 @@ function App() {
                         <ProtectedRoute>
                             <Layout>
                                 <AnalyticsPage />
+                            </Layout>
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/business"
+                    element={
+                        <ProtectedRoute allowedRoles={['superadmin']}>
+                            <Layout>
+                                <BusinessPage />
                             </Layout>
                         </ProtectedRoute>
                     }
@@ -87,9 +108,14 @@ function App() {
                     path="/bots"
                     element={
                         <ProtectedRoute>
-                            <Layout>
-                                <BotsPage />
-                            </Layout>
+                            {/* Not in a white-label panel's menu; typed in, it leads home. */}
+                            {isWhiteLabel() ? (
+                                <Navigate to="/" replace />
+                            ) : (
+                                <Layout>
+                                    <BotsPage />
+                                </Layout>
+                            )}
                         </ProtectedRoute>
                     }
                 />
@@ -125,13 +151,24 @@ function App() {
 
 function Layout({ children }: { children: React.ReactNode }) {
     const [sidebarOpen, setSidebarOpen] = useState(false)
+    const title = appTitle()
+    useEffect(() => {
+        document.title = title
+    }, [title])
+
+    // The festival dresses the whole panel (see .festival in globals.css), light
+    // by default; this switches it on and off as it starts and ends.
+    const { live: festivalLive } = useFestival()
+    useEffect(() => {
+        applyTheme()
+    }, [festivalLive])
 
     return (
         // The page scrolls, as it always did — one scrollbar, at the window
         // edge. (Making the content its own scroll area pins the sidebar just
         // as well, but puts a second scrollbar inside the layout and narrows
         // every card by its width.)
-        <div className="flex min-h-screen bg-background max-w-full overflow-x-hidden">
+        <div className="nx-shell flex min-h-screen bg-background max-w-full overflow-x-hidden">
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
                 <div
@@ -146,7 +183,7 @@ function Layout({ children }: { children: React.ReactNode }) {
                     }`}
             >
                 <div className="flex items-center justify-between p-4 border-b">
-                    <span className="font-black text-lg tracking-tight">Nexra Panel</span>
+                    <span className="font-black text-lg tracking-tight">{title}</span>
                     <Button
                         variant="ghost"
                         size="icon"

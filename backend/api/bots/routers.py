@@ -31,6 +31,7 @@ from backend.db.engin import get_db
 from backend.db.model import Admins, TelegramBots
 from backend.schema._input import TelegramBotInput, TelegramBotUpdateInput
 from backend.schema.output import ResponseModel, TelegramBotOutput
+from backend.utils.bot_fee import next_fee_at
 from backend.utils.logger import logger
 from backend.utils.settings_store import DATA_DIR
 from backend.api.topup_bot.routers import load_connection as load_topup_connection, key_for as topup_key
@@ -85,6 +86,7 @@ def _output(db: Session, bot: TelegramBots, superadmin: bool) -> TelegramBotOutp
         bot_username=bot.bot_username,
         is_active=bool(bot.is_active),
         created_at=bot.created_at,
+        next_fee_at=next_fee_at(bot.created_at, bool(bot.admin_id), bool(bot.is_active)),
     )
 
 

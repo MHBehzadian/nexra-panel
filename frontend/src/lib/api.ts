@@ -1,3 +1,4 @@
+import type { FestivalInfo } from './festival'
 import { getApiClient } from './api-client'
 import { v4 as uuidv4 } from 'uuid'
 import {
@@ -15,6 +16,7 @@ import {
     AdminAnalytics,
     AnalyticsNodePeriod,
     NodeNamesPanel,
+    BusinessReport,
 } from '@/types'
 import { gbToBytes } from './traffic-converter'
 
@@ -114,6 +116,23 @@ export const analyticsAPI = {
         }
 
         return response.data.data
+    },
+}
+
+export const businessAPI = {
+    get: async (): Promise<BusinessReport> => {
+        const response = await api.get<ResponseModel<BusinessReport>>(`/superadmin/business`, { timeout: 120000 })
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Failed to build the report')
+        }
+        return response.data.data
+    },
+
+    setPrices: async (cost_per_gb: number, sell_per_gb: number): Promise<void> => {
+        const response = await api.put<ResponseModel<unknown>>(`/superadmin/business/prices`, { cost_per_gb, sell_per_gb })
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to save the prices')
+        }
     },
 }
 
@@ -354,7 +373,15 @@ function toExpiryTimestamp(expiryDatetime: string | number | null | undefined): 
 
 // User API
 export const userAPI = {
-    createUser: async (email: string, totalGb: number, expiryDatetime?: string | number | null): Promise<ClientsOutput> => {
+    createUser: async (
+        email: string,
+        totalGb: number,
+        expiryDatetime?: string | number | null,
+        note?: string,
+        // A number puts the user on hold for that many days, counted from
+        // its first connection.
+        onHoldDays?: number | null
+    ): Promise<ClientsOutput> => {
         const submitData = {
             email,
             id: uuidv4(),
@@ -363,6 +390,8 @@ export const userAPI = {
             total: Math.round(totalGb * 1024 * 1024 * 1024),
             sub_id: generateSubId(),
             flow: '',
+            ...(note !== undefined ? { note } : {}),
+            ...(onHoldDays ? { on_hold: true, on_hold_days: onHoldDays, expiry_time: 0 } : {}),
         }
 
         const response = await api.post<ResponseModel<ClientsOutput>>(`/admin/user`, submitData)
@@ -382,7 +411,11 @@ export const userAPI = {
         subId: string,
         enable: boolean = true,
         flow: string = '',
-        userId?: string
+        userId?: string,
+        // Left out, the note stays as it is on the panel; '' clears it.
+        note?: string,
+        // As in createUser. Left out, an on-hold user becomes active.
+        onHoldDays?: number | null
     ): Promise<ClientsOutput> => {
         // Sanitize sub_id to remove leading and trailing slashes to prevent double slashes in subscription URL
         const sanitizedSubId = subId?.replace(/^\/+|\/+$/g, '') || '';
@@ -394,6 +427,8 @@ export const userAPI = {
             total: Math.round(totalGb * 1024 * 1024 * 1024),
             sub_id: sanitizedSubId,
             flow,
+            ...(note !== undefined ? { note } : {}),
+            ...(onHoldDays ? { on_hold: true, on_hold_days: onHoldDays, expiry_time: 0 } : {}),
         }
 
         const identifier = (userUuid && userUuid !== '0') ? userUuid : (userId || '0')
@@ -516,11 +551,15 @@ export interface PanelSettings {
     backup_interval_hours: number
     agent_base_url: string
     has_logo: boolean
+    festival_enabled: boolean
+    festival_ends_at: string
+    has_festival_banner: boolean
 }
 
 export interface BrandingInfo {
     login_title: string
     has_logo: boolean
+    festival?: FestivalInfo
 }
 
 export function getLogoUrl(bust = false): string {
@@ -574,6 +613,24 @@ export const settingsAPI = {
         const response = await api.put<ResponseModel<Record<string, string>>>(`/superadmin/node-names/${panelId}`, { names })
         if (!response.data.success) {
             throw new Error(response.data.message || 'Failed to save node names')
+        }
+    },
+
+    uploadFestivalBanner: async (file: File): Promise<void> => {
+        const formData = new FormData()
+        formData.append('file', file)
+        const response = await api.post<ResponseModel<void>>(`/superadmin/settings/festival-banner`, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to upload banner')
+        }
+    },
+
+    deleteFestivalBanner: async (): Promise<void> => {
+        const response = await api.delete<ResponseModel<void>>(`/superadmin/settings/festival-banner`)
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to remove banner')
         }
     },
 
