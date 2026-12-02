@@ -112,6 +112,13 @@ class BotGrantInput(BaseModel):
     added_gb: float = Field(gt=0)
 
 
+class BotDeductInput(BaseModel):
+    """Superadmin taking traffic back from a panel, by username."""
+
+    username: str
+    removed_gb: float = Field(gt=0)
+
+
 class ServerInput(BaseModel):
     name: str = Field(min_length=1)
 
@@ -145,6 +152,11 @@ class SettingsInput(BaseModel):
     backup_enabled: Optional[bool] = None
     backup_interval_hours: Optional[int] = None
     agent_base_url: Optional[str] = None
+
+
+class NodeNamesInput(BaseModel):
+    # Node key ("master" or Marzban's node id) -> name; blank restores Marzban's.
+    names: dict[str, str] = {}
 
 
 class TelegramBotInput(BaseModel):

@@ -12,6 +12,9 @@ import {
     MarzbanOverview,
     ServerOutput,
     ServerCreatedOutput,
+    AdminAnalytics,
+    AnalyticsNodePeriod,
+    NodeNamesPanel,
 } from '@/types'
 import { gbToBytes } from './traffic-converter'
 
@@ -98,6 +101,19 @@ export const dashboardAPI = {
         )
 
         return response.data.data ?? null
+    },
+}
+
+// Analytics API (admin role)
+export const analyticsAPI = {
+    get: async (period: AnalyticsNodePeriod = '1d'): Promise<AdminAnalytics> => {
+        const response = await api.get<ResponseModel<AdminAnalytics>>(`/admin/analytics`, { params: { period } })
+
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Failed to fetch analytics')
+        }
+
+        return response.data.data
     },
 }
 
@@ -543,6 +559,21 @@ export const settingsAPI = {
         })
         if (!response.data.success) {
             throw new Error(response.data.message || 'Failed to upload logo')
+        }
+    },
+
+    getNodeNames: async (): Promise<NodeNamesPanel[]> => {
+        const response = await api.get<ResponseModel<NodeNamesPanel[]>>(`/superadmin/node-names`)
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to fetch node names')
+        }
+        return response.data.data || []
+    },
+
+    saveNodeNames: async (panelId: number, names: Record<string, string>): Promise<void> => {
+        const response = await api.put<ResponseModel<Record<string, string>>>(`/superadmin/node-names/${panelId}`, { names })
+        if (!response.data.success) {
+            throw new Error(response.data.message || 'Failed to save node names')
         }
     },
 
