@@ -24,7 +24,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.db import crud
-from backend.db.model import Admins, AdminTrafficLog
+from backend.db.model import Admins, AdminTrafficLog, AdminUsageHourly
 from backend.services.marzban.api import APIService
 from backend.utils.analytics import day_start, local
 from backend.utils.logger import logger
@@ -210,6 +210,212 @@ def _trend(values: list[float]) -> tuple[float, float]:
 TOP_RESELLERS = 5
 
 
+def _person(admin: Admins | None, admin_id: int) -> tuple[str, str]:
+    """(grouping key, display name): panels on one Telegram account are one
+    reseller, wherever else this report talks about resellers."""
+    if admin is None:
+        return f"gone:{admin_id}", f"#{admin_id}"
+    if admin.telegram_id:
+        return f"tg:{admin.telegram_id}", admin.username
+    return f"admin:{admin.id}", admin.username
+
+
+# ---- resellers slipping away -------------------------------------------------
+
+# A drop counts when this month's sales are below this share of last month's,
+GROWTH_DROP = 0.7
+# and last month was at least this much, so small sellers don't read as alarms.
+DROP_MIN_BYTES = 50 * 1024**3
+# No sales for this many days makes a reseller inactive.
+INACTIVE_DAYS = 14
+LIST_LIMIT = 10
+
+
+def _reseller_trends(db: Session, today: datetime) -> dict:
+    """Who sells less than last month, who stopped selling, and who is new,
+    from AdminTrafficLog, by person. Months are the last 30 finished days and
+    the 30 before them."""
+    cur_start = today - timedelta(days=DAYS)
+    prev_start = today - timedelta(days=2 * DAYS)
+    quiet_since = today - timedelta(days=INACTIVE_DAYS)
+    admins = {a.id: a for a in db.query(Admins).all()}
+
+    rows = (
+        db.query(AdminTrafficLog.admin_id, AdminTrafficLog.created_at, AdminTrafficLog.amount)
+        .filter(AdminTrafficLog.created_at >= prev_start, AdminTrafficLog.created_at < today)
+        .all()
+    )
+    firsts = dict(
+        db.query(AdminTrafficLog.admin_id, func.min(AdminTrafficLog.created_at))
+        .group_by(AdminTrafficLog.admin_id)
+        .all()
+    )
+    people: dict[str, dict] = {}
+
+    def person(admin_id: int) -> dict:
+        admin = admins.get(admin_id)
+        key, name = _person(admin, admin_id)
+        p = people.setdefault(
+            key, {"name": name, "panels": [], "cur": 0, "prev": 0, "last_sale": None, "first": None, "active": False}
+        )
+        if admin is not None:
+            if admin.username not in p["panels"]:
+                p["panels"].append(admin.username)
+            p["active"] = p["active"] or bool(admin.is_active)
+        return p
+
+    for admin_id, created_at, amount in rows:
+        p = person(admin_id)
+        amount = int(amount or 0)
+        if created_at >= cur_start:
+            p["cur"] += amount
+        else:
+            p["prev"] += amount
+        if amount > 0 and (p["last_sale"] is None or created_at > p["last_sale"]):
+            p["last_sale"] = created_at
+    for admin_id, first in firsts.items():
+        p = person(admin_id)
+        if first is not None and (p["first"] is None or first < p["first"]):
+            p["first"] = first
+
+    def view(p: dict, **extra) -> dict:
+        return {
+            "name": p["name"],
+            "panels": p["panels"],
+            "cur": max(p["cur"], 0),
+            "prev": max(p["prev"], 0),
+            "last_sale": p["last_sale"].isoformat() if p["last_sale"] else None,
+            **extra,
+        }
+
+    declining, inactive, new = [], [], []
+    for p in people.values():
+        if not p["active"]:
+            continue  # a panel switched off is already known about
+        cur, prev = max(p["cur"], 0), max(p["prev"], 0)
+        stopped = p["last_sale"] is not None and p["last_sale"] < quiet_since
+        if stopped:
+            # Stopped altogether: listed there, not again as merely selling less.
+            inactive.append(view(p, days=(today - day_start(p["last_sale"])).days))
+        elif p["first"] is not None and p["first"] >= cur_start:
+            new.append(view(p))
+        elif prev >= DROP_MIN_BYTES and cur < prev * GROWTH_DROP:
+            declining.append(view(p, change=(cur - prev) / prev * 100, lost=prev - cur))
+
+    declining.sort(key=lambda r: r["lost"], reverse=True)
+    inactive.sort(key=lambda r: r["prev"] + r["cur"], reverse=True)
+    new.sort(key=lambda r: r["cur"], reverse=True)
+    first_log = db.query(func.min(AdminTrafficLog.created_at)).scalar()
+    return {
+        "declining": declining[:LIST_LIMIT],
+        "declining_count": len(declining),
+        "inactive": inactive[:LIST_LIMIT],
+        "inactive_count": len(inactive),
+        "new": new[:LIST_LIMIT],
+        "new_count": len(new),
+        "inactive_days": INACTIVE_DAYS,
+        "drop_percent": round((1 - GROWTH_DROP) * 100),
+        # Before this the comparison with last month has nothing to go on.
+        "log_since": first_log.isoformat() if first_log else None,
+    }
+
+
+# ---- when usage peaks ----------------------------------------------------------
+
+PEAK_WEEKS = 4
+# Saturday first, as the week runs in Iran; Python counts Monday as 0.
+WEEK_ORDER = [5, 6, 0, 1, 2, 3, 4]
+
+
+def _peaks(db: Session, today: datetime, daily: list[dict]) -> dict:
+    """Usage by local weekday and hour over the last PEAK_WEEKS weeks, as the
+    average of each weekday-hour (from AdminUsageHourly: the Nexra admins'
+    users, coefficients included as Marzban counts them); the average day of
+    each weekday; and the busiest dates of the report's 30 days."""
+    start = today - timedelta(weeks=PEAK_WEEKS)
+    rows = (
+        db.query(AdminUsageHourly.hour, func.sum(AdminUsageHourly.used))
+        .filter(AdminUsageHourly.hour >= start, AdminUsageHourly.hour < today)
+        .group_by(AdminUsageHourly.hour)
+        .all()
+    )
+    cells = [[0] * 24 for _ in range(7)]
+    dates_by_weekday: dict[int, set] = {w: set() for w in range(7)}
+    for hour, used in rows:
+        at = local(hour)
+        cells[at.weekday()][at.hour] += int(used or 0)
+        dates_by_weekday[at.weekday()].add(at.date())
+    grid, weekdays = [], []
+    for w in WEEK_ORDER:
+        n = len(dates_by_weekday[w]) or 1
+        grid.append([round(v / n) for v in cells[w]])
+        weekdays.append({"weekday": w, "avg_day": round(sum(cells[w]) / n), "days": len(dates_by_weekday[w])})
+    since = db.query(func.min(AdminUsageHourly.hour)).scalar()
+    busiest = sorted(daily, key=lambda d: d["used"], reverse=True)[:5]
+    return {
+        "grid": grid,  # 7 rows (Saturday first) x 24 local hours, bytes
+        "weekdays": weekdays,
+        "busiest_dates": busiest,
+        "weeks": PEAK_WEEKS,
+        "since": since.isoformat() if since else None,
+    }
+
+
+# ---- sold to resellers, not yet to users -----------------------------------------
+
+
+def _prepaid(db: Session, today: datetime, sell: float, cost: float) -> dict:
+    """The traffic sitting in resellers' panels: paid for, not yet made into
+    users. Per person, with how many days it lasts at their last 30 days'
+    pace, which is roughly when they will need to buy again."""
+    admins = [a for a in db.query(Admins).all() if a.is_active]
+    sold = dict(
+        db.query(AdminTrafficLog.admin_id, func.sum(AdminTrafficLog.amount))
+        .filter(AdminTrafficLog.created_at >= today - timedelta(days=DAYS), AdminTrafficLog.created_at < today)
+        .group_by(AdminTrafficLog.admin_id)
+        .all()
+    )
+    people: dict[str, dict] = {}
+    negative = 0
+    for admin in admins:
+        balance = int(admin.traffic or 0)
+        if balance < 0:
+            negative += -balance  # used past their balance (see the Marzban sync)
+        key, name = _person(admin, admin.id)
+        p = people.setdefault(key, {"name": name, "panels": [], "balance": 0, "sold": 0})
+        p["panels"].append(admin.username)
+        p["balance"] += max(balance, 0)
+        p["sold"] += int(sold.get(admin.id) or 0)
+
+    total = sum(p["balance"] for p in people.values())
+    total_sold = sum(max(p["sold"], 0) for p in people.values())
+    per_day = total_sold / DAYS
+
+    def days_left(balance: int, sold_30: int) -> float | None:
+        rate = max(sold_30, 0) / DAYS
+        return (balance / rate) if rate > 0 else None
+
+    holders = sorted((p for p in people.values() if p["balance"] > 0), key=lambda p: p["balance"], reverse=True)
+    return {
+        "total": total,
+        "value_at_sell": round(total / GB * sell),
+        "cost_to_serve": round(total / GB * cost),
+        "days_of_cover": (total / per_day) if per_day > 0 else None,
+        "holders": len(holders),
+        "overdrawn": negative,
+        "top": [
+            {
+                "name": p["name"],
+                "panels": p["panels"],
+                "balance": p["balance"],
+                "share": (p["balance"] / total * 100) if total else 0.0,
+                "days_left": days_left(p["balance"], p["sold"]),
+            }
+            for p in holders[:TOP_RESELLERS]
+        ],
+    }
+
+
 def _dependency(db: Session, start: datetime, end: datetime, sell: float) -> dict:
     """How much of what was sold in [start, end) each reseller sold: the net
     of what their balance was charged for selling (new users, raised limits,
@@ -229,12 +435,7 @@ def _dependency(db: Session, start: datetime, end: datetime, sell: float) -> dic
     groups: dict[str, dict] = {}
     for admin_id, amount in rows:
         admin = admins.get(admin_id)
-        if admin is None:
-            key, name = f"gone:{admin_id}", f"#{admin_id}"
-        elif admin.telegram_id:
-            key, name = f"tg:{admin.telegram_id}", admin.username
-        else:
-            key, name = f"admin:{admin.id}", admin.username
+        key, name = _person(admin, admin_id)
         group = groups.setdefault(key, {"panels": [], "sold": 0, "telegram_id": admin.telegram_id if admin else None})
         group["sold"] += int(amount or 0)
         if name not in group["panels"]:
@@ -330,8 +531,13 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
     last30 = _money(past_total, past_billed, cost, sell)
     next30 = _money(next_total, next_billed, cost, sell)
 
+    daily = [
+        {"date": local(d).strftime("%Y-%m-%d"), "used": int(t), "billed": int(b)}
+        for d, t, b in zip(days, totals, billed)
+    ]
     return {
         "generated_at": now.isoformat(),
+        "peaks": _peaks(db, today, daily),
         "panels": [p.name for p in panels],
         "days_unread": missing,
         # Nodes whose traffic Marzban charges users at other than 1x. Applied
@@ -340,10 +546,7 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
         "prices": {"cost_per_gb": cost, "sell_per_gb": sell},
         # `used`: what the servers carried; `billed`: the same with each day's
         # node coefficients, as users were charged.
-        "daily": [
-            {"date": local(d).strftime("%Y-%m-%d"), "used": int(t), "billed": int(b)}
-            for d, t, b in zip(days, totals, billed)
-        ],
+        "daily": daily,
         "forecast": [
             {"date": local(today + timedelta(days=i)).strftime("%Y-%m-%d"), "used": int(f), "billed": int(bf)}
             for i, (f, bf) in enumerate(zip(forecast, billed_forecast))
@@ -362,6 +565,8 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
         "next30": {"used": int(next_total), "billed": int(next_billed), "avg_per_day": int(next_total / DAYS), **next30},
         # Who the last 30 days' sales came from.
         "dependency": _dependency(db, days[0], today, sell),
+        "trends": _reseller_trends(db, today),
+        "prepaid": _prepaid(db, today, sell, cost),
         "monthly_average": {
             "revenue": round((last30["revenue"] + next30["revenue"]) / 2),
             "cost": round((last30["cost"] + next30["cost"]) / 2),

@@ -470,6 +470,55 @@ export interface BusinessReport {
     next30: BusinessMoney
     monthly_average: { revenue: number; cost: number; profit: number }
     dependency: BusinessDependency
+    trends: BusinessTrends
+    prepaid: BusinessPrepaid
+    peaks: BusinessPeaks
+}
+
+export interface BusinessTrendRow {
+    name: string
+    panels: string[]
+    /** Bytes sold in the last 30 days / the 30 before. */
+    cur: number
+    prev: number
+    last_sale: string | null
+    /** declining: percent change and bytes lost. */
+    change?: number
+    lost?: number
+    /** inactive: days since the last sale. */
+    days?: number
+}
+
+export interface BusinessTrends {
+    declining: BusinessTrendRow[]
+    declining_count: number
+    inactive: BusinessTrendRow[]
+    inactive_count: number
+    new: BusinessTrendRow[]
+    new_count: number
+    inactive_days: number
+    drop_percent: number
+    log_since: string | null
+}
+
+export interface BusinessPrepaid {
+    total: number
+    value_at_sell: number
+    cost_to_serve: number
+    /** How long the whole stock lasts at the last 30 days' sales; null if none sold. */
+    days_of_cover: number | null
+    holders: number
+    overdrawn: number
+    top: { name: string; panels: string[]; balance: number; share: number; days_left: number | null }[]
+}
+
+export interface BusinessPeaks {
+    /** 7 rows (Saturday first) x 24 local hours: average bytes. */
+    grid: number[][]
+    weekdays: { weekday: number; avg_day: number; days: number }[]
+    busiest_dates: { date: string; used: number; billed: number }[]
+    weeks: number
+    since: string | null
 }
 
 export interface BusinessReseller {
