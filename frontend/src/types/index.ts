@@ -469,4 +469,27 @@ export interface BusinessReport {
     last30: BusinessMoney
     next30: BusinessMoney
     monthly_average: { revenue: number; cost: number; profit: number }
+    dependency: BusinessDependency
+}
+
+export interface BusinessReseller {
+    /** A panel username; the person's first panel when they have several. */
+    name: string
+    panels: string[]
+    telegram_id: number | null
+    /** Net bytes sold in the window. */
+    sold: number
+    /** 0-100 of all that was sold. */
+    share: number
+    /** `sold` at the sale price per GB, toman. */
+    revenue: number
+}
+
+export interface BusinessDependency {
+    total_sold: number
+    top: BusinessReseller[]
+    others: BusinessReseller
+    others_count: number
+    resellers: number
+    log_since: string | null
 }

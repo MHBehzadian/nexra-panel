@@ -59,6 +59,16 @@
         --brand-gold: 40 41% 80%;
         --brand-green: 165 33% 44%;
 
+        /* Categorical series for charts that compare parties (e.g. resellers'
+           share of sales), in fixed order. Validated for colour-blind
+           separation on this surface; "others" is a neutral, not a series. */
+        --series-1: #257de0;
+        --series-2: #f47230;
+        --series-3: #00b894;
+        --series-4: #f2a600;
+        --series-5: #ee7fac;
+        --series-other: #a3a9b3;
+
         /* Surface treatment for cards and the sticky header */
         --surface-gradient: linear-gradient(145deg, #ffffff 0%, #f7f9fb 100%);
         --surface-highlight: rgba(255, 255, 255, 0.92);
@@ -91,6 +101,13 @@
         --brand-blue: 222 78% 60%;
         --brand-gold: 40 63% 67%;
         --brand-green: 163 41% 65%;
+
+        --series-1: #338ced;
+        --series-2: #e76624;
+        --series-3: #00a888;
+        --series-4: #d28e05;
+        --series-5: #e24d8b;
+        --series-other: #5b6472;
 
         --surface-gradient: linear-gradient(145deg, #172033 0%, #131c2c 50%, #101827 100%);
         --surface-highlight: rgba(255, 255, 255, 0.04);

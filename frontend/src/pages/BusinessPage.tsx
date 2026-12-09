@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Coins, Loader2, RefreshCw, Save, TrendingUp, Wallet } from 'lucide-react'
+import { AlertTriangle, Coins, Loader2, RefreshCw, Save, TrendingUp, Users, Wallet } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LineChart } from '@/components/charts/LineChart'
+import { ShareBar } from '@/components/charts/ShareBar'
 import { businessAPI } from '@/lib/api'
 import { formatTraffic } from '@/lib/traffic-converter'
 import { cn } from '@/lib/utils'
-import { BusinessMoney, BusinessReport } from '@/types'
+import { BusinessDependency, BusinessMoney, BusinessReport } from '@/types'
 
 // Latin units and signs inside Persian text: isolated, so "39.07 TB" and
 // "+27.1%" never come out reversed.
@@ -55,6 +56,95 @@ function Tile({
                 {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
             </CardContent>
         </Card>
+    )
+}
+
+const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)']
+const OTHERS = 'var(--series-other)'
+const share = (v: number) => `${v.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪`
+
+/** Who the month's sales came from: the top resellers, then everyone else. */
+function Dependency({ d, pricesSet, generatedAt }: { d: BusinessDependency; pricesSet: boolean; generatedAt: string }) {
+    if (!d.total_sold) {
+        return <p className="text-sm text-muted-foreground">در ۳۰ روز گذشته فروشی ثبت نشده است.</p>
+    }
+    const parts = [
+        ...d.top.map((r, i) => ({ ...r, key: r.name + i, color: SERIES[i], label: r.name })),
+        ...(d.others_count
+            ? [{ ...d.others, key: 'others', color: OTHERS, label: `سایر نماینده‌ها (${d.others_count.toLocaleString('fa-IR')} نفر)` }]
+            : []),
+    ]
+    const leader = d.top[0]
+    const topShare = d.top.reduce((sum, r) => sum + r.share, 0)
+    // Rough reading of concentration, so the bar comes with a verdict.
+    const level =
+        leader.share >= 40 ? 'زیاد' : leader.share >= 25 || topShare >= 85 ? 'متوسط' : 'کم'
+    const since = d.log_since ? new Date(d.log_since) : null
+    // Measured from when the report was made, not the moment of drawing.
+    const shortLog = since && new Date(generatedAt).getTime() - since.getTime() < 29 * 86_400_000
+
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-2 text-sm leading-7">
+                <p>
+                    بیشترین وابستگی به <b>{leader.name}</b> است: <b className="tabular">{share(leader.share)}</b> از فروش ماه.
+                    {d.top.length > 1 && (
+                        <>
+                            {' '}
+                            {d.top.length.toLocaleString('fa-IR')} نماینده‌ی اول روی هم <b className="tabular">{share(topShare)}</b> فروش را
+                            دارند.
+                        </>
+                    )}
+                </p>
+                <span
+                    className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold',
+                        level === 'زیاد' && 'border-destructive/40 text-destructive',
+                        level === 'متوسط' && 'border-amber-500/40 text-amber-600 dark:text-amber-400',
+                        level === 'کم' && 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                    )}
+                >
+                    {level !== 'کم' && <AlertTriangle className="h-3.5 w-3.5" />}
+                    وابستگی {level}
+                </span>
+            </div>
+
+            <ShareBar
+                parts={parts.map((p) => ({
+                    key: p.key,
+                    label: p.label,
+                    share: p.share,
+                    color: p.color,
+                    detail: formatTraffic(p.sold),
+                }))}
+            />
+
+            <ul className="divide-y text-sm">
+                {parts.map((p) => (
+                    <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                        <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: p.color }} />
+                        <span className="min-w-0 flex-1">
+                            <span className="font-semibold">{p.label}</span>
+                            {p.key !== 'others' && p.panels.length > 1 && (
+                                <span className="block text-xs text-muted-foreground">
+                                    {p.panels.length.toLocaleString('fa-IR')} پنل: {p.panels.join('، ')}
+                                </span>
+                            )}
+                        </span>
+                        <span className="w-14 text-left font-black tabular">{share(p.share)}</span>
+                        <span className="w-24 text-left text-muted-foreground tabular">{traffic(p.sold)}</span>
+                        {pricesSet && <span className="w-36 text-left text-muted-foreground tabular">{toman(p.revenue)}</span>}
+                    </li>
+                ))}
+            </ul>
+
+            <p className="text-xs leading-6 text-muted-foreground">
+                بر اساس حجمی که هر نماینده در ۳۰ روز گذشته فروخته است: حجمی که برای ساخت یا تمدید یوزرها از موجودی پنلش کم شده، منهای حجم برگشتی یوزرهای
+                حذف‌شده. پنل‌هایی که روی یک آیدی تلگرام هستند (پنل‌های خود نماینده و پنل‌هایی که برای همکارش ساخته) یک نماینده حساب می‌شوند.
+                {shortLog &&
+                    ` ثبت فروش‌ها از ${since!.toLocaleDateString('fa-IR', { day: 'numeric', month: 'long' })} شروع شده، پس این درصدها از کمتر از ۳۰ روز آمده‌اند.`}
+            </p>
+        </div>
     )
 }
 
@@ -286,6 +376,19 @@ export function BusinessPage() {
                                 format={(v) => formatTraffic(v)}
                                 forecastLabel="پیش‌بینی"
                             />
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="pb-2">
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <Users className="h-4 w-4 text-muted-foreground" />
+                                وابستگی درآمد به نماینده‌ها
+                            </CardTitle>
+                            <p className="text-xs text-muted-foreground">سهم هر نماینده از فروش ۳۰ روز گذشته</p>
+                        </CardHeader>
+                        <CardContent>
+                            <Dependency d={report.dependency} pricesSet={pricesSet} generatedAt={report.generated_at} />
                         </CardContent>
                     </Card>
 

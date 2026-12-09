@@ -20,9 +20,11 @@ forecast follows that line for 30 more (never below zero).
 import asyncio
 from datetime import datetime, timedelta
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.db import crud
+from backend.db.model import Admins, AdminTrafficLog
 from backend.services.marzban.api import APIService
 from backend.utils.analytics import day_start, local
 from backend.utils.logger import logger
@@ -204,6 +206,73 @@ def _trend(values: list[float]) -> tuple[float, float]:
     return mean_y - slope * mean_x, slope
 
 
+# Resellers shown by name in the dependency bar; the rest are one "others".
+TOP_RESELLERS = 5
+
+
+def _dependency(db: Session, start: datetime, end: datetime, sell: float) -> dict:
+    """How much of what was sold in [start, end) each reseller sold: the net
+    of what their balance was charged for selling (new users, raised limits,
+    resets) less what came back (deleted or lowered users), from
+    AdminTrafficLog, the same log the admins' Analytics page reads.
+
+    A reseller is a person: panels on one Telegram account (several of their
+    own, or ones they made for colleagues) count together. The top
+    TOP_RESELLERS are named, the rest make up "others"."""
+    rows = (
+        db.query(AdminTrafficLog.admin_id, func.sum(AdminTrafficLog.amount))
+        .filter(AdminTrafficLog.created_at >= start, AdminTrafficLog.created_at < end)
+        .group_by(AdminTrafficLog.admin_id)
+        .all()
+    )
+    admins = {a.id: a for a in db.query(Admins).all()}
+    groups: dict[str, dict] = {}
+    for admin_id, amount in rows:
+        admin = admins.get(admin_id)
+        if admin is None:
+            key, name = f"gone:{admin_id}", f"#{admin_id}"
+        elif admin.telegram_id:
+            key, name = f"tg:{admin.telegram_id}", admin.username
+        else:
+            key, name = f"admin:{admin.id}", admin.username
+        group = groups.setdefault(key, {"panels": [], "sold": 0, "telegram_id": admin.telegram_id if admin else None})
+        group["sold"] += int(amount or 0)
+        if name not in group["panels"]:
+            group["panels"].append(name)
+
+    # Refunds outweighing sales mean the reseller sold nothing on balance.
+    sellers = [g for g in groups.values() if g["sold"] > 0]
+    sellers.sort(key=lambda g: g["sold"], reverse=True)
+    total = sum(g["sold"] for g in sellers)
+
+    def part(name: str, sold: int, panels: list[str], telegram_id=None) -> dict:
+        return {
+            "name": name,
+            "panels": panels,
+            "telegram_id": telegram_id,
+            "sold": sold,
+            "share": (sold / total * 100) if total else 0.0,
+            "revenue": round(sold / GB * sell),
+        }
+
+    top = [
+        part(g["panels"][0], g["sold"], g["panels"], g["telegram_id"]) for g in sellers[:TOP_RESELLERS]
+    ]
+    rest = sellers[TOP_RESELLERS:]
+    others = part("others", sum(g["sold"] for g in rest), [p for g in rest for p in g["panels"]])
+    first = db.query(func.min(AdminTrafficLog.created_at)).scalar()
+    return {
+        "total_sold": total,
+        "top": top,
+        "others": others,
+        "others_count": len(rest),
+        "resellers": len(sellers),
+        # When the sales log starts; later than the window's start means
+        # fewer than 30 days are behind these figures.
+        "log_since": first.isoformat() if first else None,
+    }
+
+
 def _money(used_bytes: float, billed_bytes: float, cost: float, sell: float) -> dict:
     """Sales on what users were charged (coefficients applied); cost on what
     the servers actually carried."""
@@ -291,6 +360,8 @@ async def build_report(db: Session, now: datetime | None = None) -> dict:
         "coefficient_ratio_now": ratio_now,
         "last30": {"used": int(past_total), "billed": int(past_billed), "avg_per_day": int(past_avg), **last30},
         "next30": {"used": int(next_total), "billed": int(next_billed), "avg_per_day": int(next_total / DAYS), **next30},
+        # Who the last 30 days' sales came from.
+        "dependency": _dependency(db, days[0], today, sell),
         "monthly_average": {
             "revenue": round((last30["revenue"] + next30["revenue"]) / 2),
             "cost": round((last30["cost"] + next30["cost"]) / 2),
