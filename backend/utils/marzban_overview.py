@@ -43,10 +43,16 @@ _background_tasks: set = set()
 
 
 def period_bounds(period: str) -> tuple[str, str]:
-    """Naive ISO timestamps for the requested window, as Marzban expects."""
+    """Naive ISO timestamps for the requested window, as Marzban expects.
+
+    Marzban keeps node usage in hourly rows dated at the start of their hour,
+    so the window starts on the hour, as Marzban's own dashboard asks. Started
+    to the second, it left out the whole first hour's row, and "1d" showed
+    about 23 hours: 4-8% under what Marzban shows for the same period.
+    """
     delta = PERIODS.get(period, PERIODS["1d"])
     end = datetime.utcnow()
-    start = end - delta
+    start = (end - delta).replace(minute=0, second=0, microsecond=0)
     return start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S")
 
 

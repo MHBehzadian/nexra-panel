@@ -251,7 +251,9 @@ async def admin_node_usage(api_service, admin: Admins, period: str) -> list[dict
         return cached[1]
 
     end = datetime.utcnow()
-    start = end - NODE_PERIODS[period]
+    # On the hour: Marzban's usage rows are hourly and dated at the hour's
+    # start, so a window starting mid-hour would drop that whole row.
+    start = (end - NODE_PERIODS[period]).replace(minute=0, second=0, microsecond=0)
     fmt = "%Y-%m-%dT%H:%M:%S"
     owner = admin.username.strip()
 
