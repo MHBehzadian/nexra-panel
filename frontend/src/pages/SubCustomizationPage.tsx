@@ -31,6 +31,13 @@ const VARIABLE_LABELS: Record<string, string> = {
     JALALI_EXPIRE_DATE: 'تاریخ انقضا (شمسی)',
 }
 
+// What an out-of-traffic user sees when their admin has named nothing for
+// that state: the server's own default, kept from before this page existed.
+const DEFAULT_ENDED_LINES = [
+    'کاربر گرامی حجم اشتراک شما به پایان رسیده است',
+    'Dear user, your subscription data has run out',
+]
+
 // ------------------------------------------------------------ helpers ----
 
 function bytesLabel(bytes: number): string {
@@ -360,7 +367,15 @@ export function SubCustomizationPage(): JSX.Element {
               ? { used: sample?.data_limit || 0, limit: sample?.data_limit || 0 }
               : { used: sample?.used_traffic || 0, limit: sample?.data_limit || 0 }
     const state: SubStateCustomization | null = tab === 'active' ? null : settings[tab]
-    const rows: PreviewRow[] = configs.map((c) => {
+    // An ended user whose admin set no names here gets the server's default:
+    // the first config keeps its name, the rest take turns between these two
+    // (see marzban-patch/nexra_sub.py).
+    const endedDefault =
+        tab === 'ended' && !(settings.ended.enabled && Object.values(settings.ended.renames).some((v) => v.trim()))
+    const rows: PreviewRow[] = configs.map((c, i) => {
+        if (endedDefault && i > 0) {
+            return { name: DEFAULT_ENDED_LINES[(i - 1) % 2], subtitle: protocolLabel(c) }
+        }
         const rename = state?.enabled && c.template ? state.renames[c.template]?.trim() : undefined
         return {
             name: rename ? fillVariables(rename, vars) : c.remark,
@@ -454,7 +469,7 @@ export function SubCustomizationPage(): JSX.Element {
                         <p className="text-sm text-muted-foreground">
                             {tab === 'on_hold'
                                 ? 'برای کاربرهایی که «شروع از اولین اتصال» دارن و هنوز وصل نشدن. کانفیگ‌ها همون کانفیگ‌های واقعی‌ان و کار می‌کنن؛ فقط اسمشون عوض میشه.'
-                                : 'وقتی حجم یا زمان اشتراک تموم بشه، کانفیگ‌ها با این اسم‌ها نمایش داده میشن. کاربر بعد از تمدید، با آپدیت ساب اسم‌های اصلی رو دوباره می‌بینه.'}
+                                : 'وقتی حجم یا زمان اشتراک تموم بشه، کانفیگ‌ها با این اسم‌ها نمایش داده میشن. کاربر بعد از تمدید، با آپدیت ساب اسم‌های اصلی رو دوباره می‌بینه. تا وقتی اینجا اسمی تنظیم نکنید، همون پیام پیش‌فرض فعلی («کاربر گرامی حجم اشتراک شما به پایان رسیده است») نمایش داده میشه.'}
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-5">

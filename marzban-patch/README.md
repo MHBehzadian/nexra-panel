@@ -1,14 +1,15 @@
 # Nexra patch for Marzban: subscription customization
 
-Lets each Nexra admin choose what their users see in the VPN app:
+Lets each Nexra admin rename their users' configs, as seen in the VPN app:
 
-- **Before the subscription starts** (on hold): new names for their configs.
-- **After it ends** (out of traffic or expired): new names for their configs,
-  e.g. "⛔ حجم اشتراکت تموم شده".
+- **Before the subscription starts** (on hold).
+- **After it ends** (out of traffic or expired). An admin who names nothing
+  here keeps the server's earlier default: the first config keeps its name,
+  the rest take turns between "کاربر گرامی ... به پایان رسیده است" and its
+  English line.
 
-Only names change: no config is added or removed.
-- For every user, the subscription's name in the app is the user's own
-  username (instead of "Subscription").
+Only names change: no config is added or removed. For every user, the
+subscription's name in the app is the user's own username.
 
 Admins set this on the **کاستومایز اشتراک‌ها** page of their Nexra panel.
 Nexra pushes it to Marzban (`PUT /api/nexra/sub-customization`, sudo only);
@@ -18,9 +19,24 @@ the subscription's path.
 
 ## Files
 
-- `nexra_sub.py`: all the logic. Fails safe: on any error, Marzban serves the
-  subscription as it would without the patch.
+- `nexra_sub.py`: all the logic. Fails safe: on any error, Marzban names the
+  config as it would without the patch.
+- `v0.8.4/share.py`, `v0.8.4/subscription.py`: Marzban 0.8.4's files with the
+  hooks (diff them against `v0.8.4/original/`, the files as they were on the
+  server, earlier Nexra expired-remark patch included).
+- `install.sh`: installs into `/opt/marzban/custom/`, mounts the files in
+  `docker-compose.yml`, restarts Marzban once, and rolls itself back if
+  Marzban does not come up again within two minutes.
 
-The hooks into Marzban's own subscription code, and the install / uninstall
-script, are written against the exact Marzban version running on the server
-(pending).
+## Install / roll back (on the Marzban server, as root)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MHBehzadian/nexra-panel/<commit>/marzban-patch/install.sh | bash -s -- install <commit>
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MHBehzadian/nexra-panel/<commit>/marzban-patch/install.sh | bash -s -- rollback
+```
+
+Every install backs up `docker-compose.yml` and `custom/` to
+`/opt/marzban/nexra-backup-<time>/`; rollback restores the latest one.
