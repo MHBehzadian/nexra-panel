@@ -16,6 +16,7 @@ import {
     Bot,
     Lock,
     Wallet,
+    Smartphone,
 } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { logout, getUserRole, isWhiteLabel } from '@/lib/auth'
@@ -40,6 +41,12 @@ const navigationItems = [
         label: 'Analytics',
         href: '/analytics',
         icon: LineChart,
+        roles: ['admin'],
+    },
+    {
+        label: 'کاستومایز اشتراک‌ها',
+        href: '/subscriptions',
+        icon: Smartphone,
         roles: ['admin'],
     },
     {

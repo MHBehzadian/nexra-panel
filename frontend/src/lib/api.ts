@@ -17,6 +17,8 @@ import {
     AnalyticsNodePeriod,
     NodeNamesPanel,
     BusinessReport,
+    SubCustomizationData,
+    SubCustomizationSettings,
 } from '@/types'
 import { gbToBytes } from './traffic-converter'
 
@@ -115,6 +117,29 @@ export const analyticsAPI = {
             throw new Error(response.data.message || 'Failed to fetch analytics')
         }
 
+        return response.data.data
+    },
+}
+
+// Subscription customization (admin role)
+export const subCustomizationAPI = {
+    get: async (): Promise<SubCustomizationData> => {
+        const response = await api.get<ResponseModel<SubCustomizationData>>(`/admin/sub-customization`)
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Failed to fetch subscription customization')
+        }
+        return response.data.data
+    },
+    save: async (
+        settings: SubCustomizationSettings
+    ): Promise<{ settings: SubCustomizationSettings; sync: SubCustomizationData['sync'] }> => {
+        const response = await api.put<ResponseModel<{ settings: SubCustomizationSettings; sync: SubCustomizationData['sync'] }>>(
+            `/admin/sub-customization`,
+            settings
+        )
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Failed to save subscription customization')
+        }
         return response.data.data
     },
 }

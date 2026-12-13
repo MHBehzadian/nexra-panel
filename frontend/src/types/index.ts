@@ -470,3 +470,44 @@ export interface BusinessReport {
     next30: BusinessMoney
     monthly_average: { revenue: number; cost: number; profit: number }
 }
+
+// Subscription customization (admin role): what users see in their VPN app
+// before their subscription starts and after it ends. Applied by the Nexra
+// patch on Marzban.
+export interface SubStateCustomization {
+    enabled: boolean
+    messages: string[]
+}
+
+export interface SubCustomizationSettings {
+    on_hold: SubStateCustomization & { renames: Record<string, string> }
+    ended: SubStateCustomization
+}
+
+export interface SubPreviewConfig {
+    remark: string
+    /** The Marzban host remark this config comes from; null when unknown (cannot be renamed). */
+    template: string | null
+    protocol: string
+    network: string
+    security: string
+}
+
+export interface SubCustomizationData {
+    settings: SubCustomizationSettings
+    variables: string[]
+    limits: { messages: number; text: number }
+    supported: boolean
+    preview: {
+        sample_user: {
+            username: string
+            status: string
+            used_traffic: number
+            data_limit: number
+            expire: number | null
+        } | null
+        configs: SubPreviewConfig[]
+    } | null
+    /** synced: live on Marzban; not_installed: Marzban has no Nexra patch yet; error: Marzban unreachable. */
+    sync: 'synced' | 'not_installed' | 'error' | null
+}

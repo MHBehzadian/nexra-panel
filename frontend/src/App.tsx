@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
+import { SubCustomizationPage } from '@/pages/SubCustomizationPage'
 import { BusinessPage } from '@/pages/BusinessPage'
 import { AdminsPage } from '@/pages/AdminsPage'
 import { PanelsPage } from '@/pages/PanelsPage'
@@ -55,6 +56,17 @@ function App() {
                         <ProtectedRoute>
                             <Layout>
                                 <AnalyticsPage />
+                            </Layout>
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/subscriptions"
+                    element={
+                        <ProtectedRoute allowedRoles={['admin']}>
+                            <Layout>
+                                <SubCustomizationPage />
                             </Layout>
                         </ProtectedRoute>
                     }

@@ -1,6 +1,6 @@
 from datetime import datetime
 from .engin import Base
-from sqlalchemy import Column, DateTime, Integer, String, Boolean, BigInteger, Float, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, DateTime, Integer, String, Boolean, BigInteger, Float, ForeignKey, Text, UniqueConstraint
 
 
 class Admins(Base):
@@ -42,6 +42,11 @@ class Admins(Base):
     # Whether this admin may make panels for colleagues from the bot (on this
     # panel's server). Off until the superadmin turns it on per admin.
     can_create_subpanels = Column(Boolean, default=False, nullable=False, server_default="0")
+    # How this admin's users' subscriptions look before they start (on hold)
+    # and after they end (out of traffic or expired), as JSON; see
+    # services/marzban/sub_customization.py. Marzban applies it only once the
+    # Nexra patch is installed there. Null means Marzban's own output.
+    sub_customization = Column(Text, nullable=True)
 
 
 class Panels(Base):

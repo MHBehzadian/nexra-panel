@@ -464,6 +464,54 @@ class APIService:
             stamp = stamp.replace(tzinfo=timezone.utc)
         return stamp
 
+    async def get_hosts(self) -> dict:
+        """Marzban's hosts, {inbound tag: [host]}, in the order Marzban builds
+        subscription links from them. Requires sudo credentials."""
+        await self._login()
+        response = self.session.get(
+            f"{self.url}api/hosts", headers=self.headers, timeout=self._request_timeout
+        )
+        response.raise_for_status()
+        return response.json() or {}
+
+    async def get_inbounds_detail(self) -> dict:
+        """{protocol: [{tag, protocol, network, tls, port}]}, as Marzban gives it
+        (get_inbounds() keeps only the tags)."""
+        await self._login()
+        response = self.session.get(
+            f"{self.url}api/inbounds", headers=self.headers, timeout=self._request_timeout
+        )
+        response.raise_for_status()
+        return response.json() or {}
+
+    # The two calls below talk to the Nexra patch installed into Marzban
+    # (marzban-patch/ in this repository). An unpatched Marzban has no such
+    # route and answers 404 (or 405), which the caller reports as "not installed".
+    SUB_CUSTOMIZATION_PATH = "api/nexra/sub-customization"
+
+    async def get_sub_customization_status(self) -> tuple[int, dict]:
+        await self._login()
+        response = self.session.get(
+            f"{self.url}{self.SUB_CUSTOMIZATION_PATH}",
+            headers=self.headers,
+            timeout=self._request_timeout,
+        )
+        try:
+            body = response.json() if response.status_code == 200 else {}
+        except ValueError:
+            body = {}
+        return response.status_code, body
+
+    async def push_sub_customization(self, payload: dict) -> int:
+        await self._login()
+        response = self.session.put(
+            f"{self.url}{self.SUB_CUSTOMIZATION_PATH}",
+            headers=self.headers,
+            json=payload,
+            timeout=self._request_timeout,
+        )
+        return response.status_code
+
     async def get_admins(self) -> list[dict]:
         """List every admin as Marzban itself has them recorded (username,
         telegram_id, is_sudo, ...). Requires sudo credentials."""

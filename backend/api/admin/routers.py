@@ -16,6 +16,7 @@ from backend.services import (
 )
 from backend.schema.output import ResponseModel
 from backend.services.marzban import APIService as MarzbanAPI
+from backend.services.marzban import sub_customization
 from backend.utils import analytics
 from backend.utils.logger import logger
 from backend.utils.settings_store import get_node_names
@@ -148,3 +149,74 @@ async def get_analytics(
             logger.warning(f"Analytics: could not read node usage of {admin.username}: {e}")
 
     return ResponseModel(success=True, message="Analytics retrieved successfully", data=data)
+
+
+# ------------------------------------------------ subscription customization
+
+def _sub_customization_context(db: Session, current_admin: dict):
+    """(admin, panel) for the subscription customization endpoints, or the
+    error response to return instead."""
+    if current_admin["role"] != "admin":
+        return None, None, JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": "Not authorized to access this resource."},
+        )
+    admin = crud.get_admin_by_username(db, current_admin["username"])
+    if admin is None:
+        return None, None, JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "Admin not found."})
+    panel = crud.get_panel_by_name(db, admin.panel)
+    return admin, panel, None
+
+
+@router.get("/sub-customization", description="Subscription customization settings and a preview of the admin's configs")
+async def get_sub_customization(
+    db: Session = Depends(get_db),
+    current_admin: dict = Depends(get_current_admin),
+):
+    admin, panel, error = _sub_customization_context(db, current_admin)
+    if error:
+        return error
+
+    data = {
+        "settings": sub_customization.load(admin).model_dump(),
+        "variables": sub_customization.VARIABLES,
+        "limits": {"messages": sub_customization.MAX_MESSAGES, "text": sub_customization.MAX_TEXT},
+        "supported": bool(panel and panel.panel_type == "marzban"),
+        "preview": None,
+        "sync": None,
+    }
+    if not data["supported"] or not panel.is_active:
+        return ResponseModel(success=True, message="Subscription customization retrieved", data=data)
+
+    try:
+        data["preview"] = await sub_customization.build_preview(panel, admin)
+    except Exception as e:
+        logger.warning(f"Sub customization: preview for {admin.username} failed: {e}")
+    # Also catches up a Marzban that missed an earlier save (it was down, or
+    # the patch went in after the settings were made).
+    data["sync"] = await sub_customization.sync(db, panel)
+    return ResponseModel(success=True, message="Subscription customization retrieved", data=data)
+
+
+@router.put("/sub-customization", description="Save the subscription customization and send it to Marzban")
+async def put_sub_customization(
+    value: sub_customization.SubCustomization,
+    db: Session = Depends(get_db),
+    current_admin: dict = Depends(get_current_admin),
+):
+    admin, panel, error = _sub_customization_context(db, current_admin)
+    if error:
+        return error
+    if not panel or panel.panel_type != "marzban":
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": "Subscription customization works on Marzban panels only."},
+        )
+
+    sub_customization.save(db, admin, value)
+    sync_state = await sub_customization.sync(db, panel) if panel.is_active else "error"
+    return ResponseModel(
+        success=True,
+        message="Subscription customization saved",
+        data={"settings": sub_customization.load(admin).model_dump(), "sync": sync_state},
+    )
