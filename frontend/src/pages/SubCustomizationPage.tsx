@@ -1,24 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-    AlertTriangle,
-    ArrowDown,
-    ArrowUp,
-    CheckCircle2,
-    ChevronDown,
-    Globe,
-    Plus,
-    RefreshCw,
-    Save,
-    Trash2,
-    XCircle,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Globe, RefreshCw, Save, XCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { subCustomizationAPI } from '@/lib/api'
 import { getUserRole } from '@/lib/auth'
 import { cn } from '@/lib/utils'
-import { SubCustomizationData, SubCustomizationSettings, SubPreviewConfig } from '@/types'
+import { SubCustomizationData, SubCustomizationSettings, SubPreviewConfig, SubStateCustomization } from '@/types'
 
 type Tab = 'on_hold' | 'active' | 'ended'
 
@@ -29,8 +17,8 @@ const TABS: { value: Tab; label: string; soon?: boolean }[] = [
 ]
 
 const EMPTY: SubCustomizationSettings = {
-    on_hold: { enabled: false, messages: [], renames: {} },
-    ended: { enabled: false, messages: [] },
+    on_hold: { enabled: false, renames: {} },
+    ended: { enabled: false, renames: {} },
 }
 
 const VARIABLE_LABELS: Record<string, string> = {
@@ -101,7 +89,6 @@ function sampleVariables(data: SubCustomizationData | null, state: Tab): Record<
 interface PreviewRow {
     name: string
     subtitle: string
-    message?: boolean
     renamed?: boolean
 }
 
@@ -144,10 +131,7 @@ function PhonePreview({
                         return (
                             <div
                                 key={i}
-                                className={cn(
-                                    'flex items-center gap-3 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700',
-                                    row.message && 'bg-amber-50/60 dark:bg-amber-500/10'
-                                )}
+                                className="flex items-center gap-3 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700"
                             >
                                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-lg dark:bg-zinc-700">
                                     {flag ?? <Globe className="h-4 w-4 text-zinc-500" />}
@@ -205,74 +189,55 @@ function EnabledSwitch({
     )
 }
 
-function MessagesEditor({
-    messages,
-    max,
+function RenameEditor({
+    configs,
+    renames,
     maxText,
     placeholder,
     onChange,
     onFocusField,
 }: {
-    messages: string[]
-    max: number
+    configs: SubPreviewConfig[]
+    renames: Record<string, string>
     maxText: number
     placeholder: string
-    onChange: (next: string[]) => void
+    onChange: (template: string, value: string) => void
     onFocusField: (el: HTMLInputElement, set: (v: string) => void) => void
 }): JSX.Element {
-    const update = (i: number, v: string) => onChange(messages.map((m, j) => (j === i ? v : m)))
-    const move = (i: number, d: number) => {
-        const next = [...messages]
-        const [item] = next.splice(i, 1)
-        next.splice(i + d, 0, item)
-        onChange(next)
+    if (configs.length === 0) {
+        return <p className="text-sm text-muted-foreground">کانفیگی پیدا نشد. برای دیدن کانفیگ‌ها حداقل یک کاربر بسازید.</p>
     }
     return (
         <div className="space-y-2">
-            {messages.map((m, i) => (
-                <div key={i} className="flex items-center gap-1">
-                    <Input
-                        dir="auto"
-                        value={m}
-                        maxLength={maxText}
-                        placeholder={placeholder}
-                        onChange={(e) => update(i, e.target.value)}
-                        onFocus={(e) => onFocusField(e.currentTarget, (v) => update(i, v))}
-                    />
-                    <Button type="button" variant="ghost" size="icon" disabled={i === 0} onClick={() => move(i, -1)} title="بالا">
-                        <ArrowUp className="h-4 w-4" />
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={i === messages.length - 1}
-                        onClick={() => move(i, 1)}
-                        title="پایین"
-                    >
-                        <ArrowDown className="h-4 w-4" />
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onChange(messages.filter((_, j) => j !== i))}
-                        title="حذف"
-                    >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
+            {configs.map((c, i) => (
+                <div key={i} className="grid gap-1 rounded-lg border p-2 sm:grid-cols-2 sm:items-center">
+                    <div className="min-w-0">
+                        <div dir="auto" className="truncate text-sm font-medium">
+                            {c.remark}
+                        </div>
+                        <div className="text-xs text-muted-foreground" dir="ltr">
+                            {protocolLabel(c)}
+                        </div>
+                    </div>
+                    {c.template ? (
+                        <Input
+                            dir="auto"
+                            maxLength={maxText}
+                            placeholder={placeholder}
+                            value={renames[c.template] ?? ''}
+                            onFocus={(e) => {
+                                const template = c.template as string
+                                onFocusField(e.currentTarget, (v) => onChange(template, v))
+                            }}
+                            onChange={(e) => onChange(c.template as string, e.target.value)}
+                        />
+                    ) : (
+                        <p className="text-xs text-muted-foreground">
+                            اسم این کانفیگ قابل تغییر نیست (تنظیمات سرور اخیراً عوض شده؛ بازخوانی کنید).
+                        </p>
+                    )}
                 </div>
             ))}
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={messages.length >= max}
-                onClick={() => onChange([...messages, ''])}
-            >
-                <Plus className="ml-1 h-4 w-4" />
-                افزودن خط پیام
-            </Button>
         </div>
     )
 }
@@ -387,40 +352,27 @@ export function SubCustomizationPage(): JSX.Element {
     const configs = data?.preview?.configs ?? []
     const sample = data?.preview?.sample_user
     const vars = sampleVariables(data, tab)
-    const limits = data?.limits ?? { messages: 8, text: 120 }
-    const messageSubtitle = 'VLESS | TCP'
+    const limits = data?.limits ?? { text: 120 }
+    const usage =
+        tab === 'on_hold'
+            ? { used: 0, limit: sample?.data_limit || 0 }
+            : tab === 'ended'
+              ? { used: sample?.data_limit || 0, limit: sample?.data_limit || 0 }
+              : { used: sample?.used_traffic || 0, limit: sample?.data_limit || 0 }
+    const state: SubStateCustomization | null = tab === 'active' ? null : settings[tab]
+    const rows: PreviewRow[] = configs.map((c) => {
+        const rename = state?.enabled && c.template ? state.renames[c.template]?.trim() : undefined
+        return {
+            name: rename ? fillVariables(rename, vars) : c.remark,
+            subtitle: protocolLabel(c),
+            renamed: Boolean(rename),
+        }
+    })
 
-    let rows: PreviewRow[] = []
-    let usage = { used: sample?.used_traffic || 0, limit: sample?.data_limit || 0 }
-    if (tab === 'on_hold') {
-        usage = { used: 0, limit: sample?.data_limit || 0 }
-        const s = settings.on_hold
-        rows = [
-            ...(s.enabled ? s.messages.filter((m) => m.trim()) : []).map((m) => ({
-                name: fillVariables(m, vars),
-                subtitle: messageSubtitle,
-                message: true,
-            })),
-            ...configs.map((c) => {
-                const rename = s.enabled && c.template ? s.renames[c.template] : undefined
-                return {
-                    name: rename ? fillVariables(rename, vars) : c.remark,
-                    subtitle: protocolLabel(c),
-                    renamed: Boolean(rename),
-                }
-            }),
-        ]
-    } else if (tab === 'ended') {
-        usage = { used: sample?.data_limit || 0, limit: sample?.data_limit || 0 }
-        const s = settings.ended
-        const messages = s.messages.filter((m) => m.trim())
-        rows =
-            s.enabled && messages.length
-                ? messages.map((m) => ({ name: fillVariables(m, vars), subtitle: messageSubtitle, message: true }))
-                : configs.map((c) => ({ name: c.remark, subtitle: protocolLabel(c) }))
-    } else {
-        rows = configs.map((c) => ({ name: c.remark, subtitle: protocolLabel(c) }))
-    }
+    const setState = (key: 'on_hold' | 'ended', patch: Partial<SubStateCustomization>) =>
+        setSettings((s) => ({ ...s, [key]: { ...s[key], ...patch } }))
+    const setRename = (key: 'on_hold' | 'ended', template: string, value: string) =>
+        setSettings((s) => ({ ...s, [key]: { ...s[key], renames: { ...s[key].renames, [template]: value } } }))
 
     const variableChips = (
         <div className="space-y-1">
@@ -501,118 +453,33 @@ export function SubCustomizationPage(): JSX.Element {
                         </CardTitle>
                         <p className="text-sm text-muted-foreground">
                             {tab === 'on_hold'
-                                ? 'برای کاربرهایی که «شروع از اولین اتصال» دارن و هنوز وصل نشدن. کانفیگ‌های واقعی باید بمونن تا کاربر بتونه وصل بشه و اشتراکش شروع بشه؛ می‌تونید اسمشون رو عوض کنید و بالای لیست چند خط پیام بذارید.'
-                                : 'وقتی حجم یا زمان اشتراک تموم بشه، به‌جای کانفیگ‌ها فقط این خط‌ها نمایش داده میشن. کاربر بعد از تمدید، با آپدیت ساب کانفیگ‌هاش رو دوباره می‌بینه.'}
+                                ? 'برای کاربرهایی که «شروع از اولین اتصال» دارن و هنوز وصل نشدن. کانفیگ‌ها همون کانفیگ‌های واقعی‌ان و کار می‌کنن؛ فقط اسمشون عوض میشه.'
+                                : 'وقتی حجم یا زمان اشتراک تموم بشه، کانفیگ‌ها با این اسم‌ها نمایش داده میشن. کاربر بعد از تمدید، با آپدیت ساب اسم‌های اصلی رو دوباره می‌بینه.'}
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-5">
                         {loading && !data ? (
                             <p className="text-sm text-muted-foreground">در حال بارگذاری…</p>
-                        ) : tab === 'on_hold' ? (
+                        ) : tab === 'active' ? null : (
                             <>
                                 <EnabledSwitch
                                     label="فعال باشه"
-                                    checked={settings.on_hold.enabled}
-                                    onChange={(v) => setSettings((s) => ({ ...s, on_hold: { ...s.on_hold, enabled: v } }))}
+                                    checked={settings[tab].enabled}
+                                    onChange={(v) => setState(tab, { enabled: v })}
                                 />
-                                <div className={cn('space-y-5', !settings.on_hold.enabled && 'pointer-events-none opacity-50')}>
+                                <div className={cn('space-y-5', !settings[tab].enabled && 'pointer-events-none opacity-50')}>
                                     {variableChips}
-                                    <div className="space-y-2">
-                                        <h3 className="text-sm font-semibold">خط‌های پیام (بالای کانفیگ‌ها)</h3>
-                                        <MessagesEditor
-                                            messages={settings.on_hold.messages}
-                                            max={limits.messages}
-                                            maxText={limits.text}
-                                            placeholder="مثلاً: 🔌 برای شروع اشتراک یک بار وصل شو"
-                                            onFocusField={onFocusField}
-                                            onChange={(messages) =>
-                                                setSettings((s) => ({ ...s, on_hold: { ...s.on_hold, messages } }))
-                                            }
-                                        />
-                                    </div>
                                     <div className="space-y-2">
                                         <h3 className="text-sm font-semibold">اسم کانفیگ‌ها</h3>
-                                        {configs.length === 0 && (
-                                            <p className="text-sm text-muted-foreground">
-                                                کانفیگی پیدا نشد. برای دیدن کانفیگ‌ها حداقل یک کاربر بسازید.
-                                            </p>
-                                        )}
-                                        {configs.map((c, i) => (
-                                            <div key={i} className="grid gap-1 rounded-lg border p-2 sm:grid-cols-2 sm:items-center">
-                                                <div className="min-w-0">
-                                                    <div dir="auto" className="truncate text-sm font-medium">
-                                                        {c.remark}
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground" dir="ltr">
-                                                        {protocolLabel(c)}
-                                                    </div>
-                                                </div>
-                                                {c.template ? (
-                                                    <Input
-                                                        dir="auto"
-                                                        maxLength={limits.text}
-                                                        placeholder="اسم جدید (خالی = بدون تغییر)"
-                                                        value={settings.on_hold.renames[c.template] ?? ''}
-                                                        onFocus={(e) => {
-                                                            const template = c.template as string
-                                                            onFocusField(e.currentTarget, (v) =>
-                                                                setSettings((s) => ({
-                                                                    ...s,
-                                                                    on_hold: {
-                                                                        ...s.on_hold,
-                                                                        renames: { ...s.on_hold.renames, [template]: v },
-                                                                    },
-                                                                }))
-                                                            )
-                                                        }}
-                                                        onChange={(e) => {
-                                                            const template = c.template as string
-                                                            const v = e.target.value
-                                                            setSettings((s) => ({
-                                                                ...s,
-                                                                on_hold: {
-                                                                    ...s.on_hold,
-                                                                    renames: { ...s.on_hold.renames, [template]: v },
-                                                                },
-                                                            }))
-                                                        }}
-                                                    />
-                                                ) : (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        اسم این کانفیگ قابل تغییر نیست (تنظیمات سرور اخیراً عوض شده؛ بازخوانی کنید).
-                                                    </p>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </>
-                        ) : (
-                            <>
-                                <EnabledSwitch
-                                    label="فعال باشه"
-                                    checked={settings.ended.enabled}
-                                    onChange={(v) => setSettings((s) => ({ ...s, ended: { ...s.ended, enabled: v } }))}
-                                />
-                                <div className={cn('space-y-5', !settings.ended.enabled && 'pointer-events-none opacity-50')}>
-                                    {variableChips}
-                                    <div className="space-y-2">
-                                        <h3 className="text-sm font-semibold">خط‌های پیام (جای کانفیگ‌ها)</h3>
-                                        <MessagesEditor
-                                            messages={settings.ended.messages}
-                                            max={limits.messages}
+                                        <RenameEditor
+                                            key={tab}
+                                            configs={configs}
+                                            renames={settings[tab].renames}
                                             maxText={limits.text}
-                                            placeholder="مثلاً: ⛔ حجم اشتراکت تموم شده"
+                                            placeholder="اسم جدید (خالی = همون اسم فعلی)"
                                             onFocusField={onFocusField}
-                                            onChange={(messages) =>
-                                                setSettings((s) => ({ ...s, ended: { ...s.ended, messages } }))
-                                            }
+                                            onChange={(template, value) => setRename(tab, template, value)}
                                         />
-                                        {settings.ended.enabled && settings.ended.messages.every((m) => !m.trim()) && (
-                                            <p className="text-xs text-amber-600">
-                                                تا وقتی حداقل یک خط ننویسید، کاربر همون کانفیگ‌های قبلی رو می‌بینه.
-                                            </p>
-                                        )}
                                     </div>
                                 </div>
                             </>

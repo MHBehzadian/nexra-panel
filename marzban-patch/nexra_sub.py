@@ -1,17 +1,18 @@
 """Nexra subscription customization, inside Marzban.
 
 Installed next to Marzban's own code (see install.sh). Marzban's
-subscription code calls three functions from here; everything else in
-Marzban is untouched. The rule throughout: whatever goes wrong in here,
-Marzban serves the subscription exactly as it would without this file.
+subscription code calls two functions from here; everything else in Marzban
+is untouched. The rule throughout: whatever goes wrong in here, Marzban
+serves the subscription exactly as it would without this file.
 
-- profile_title(user): the name the VPN app shows above the configs. The
-  subscription's own username, for every user.
+- profile_title(user, default): the name the VPN app shows above the
+  configs. The subscription's own username, for every user.
 - remark_template(user, template): the host remark a config is named from.
-  For an on-hold user whose admin renamed that host in Nexra, the new name.
-- customize_links(user, links, variables): the final v2ray link list. On
-  hold: the admin's message lines first, then the real links. Out of traffic
-  or expired: the message lines only.
+  For a user on hold, or out of traffic or expired, whose admin renamed that
+  host in Nexra for that state, the new name. Marzban then fills in its
+  variables ({USERNAME}, {DATA_LEFT}, ...) as it does for its own names.
+
+No config is ever added or removed: only names change.
 
 What each admin set is pushed here by Nexra (PUT /api/nexra/sub-customization,
 sudo admins only) and kept in STORE_PATH, so it survives restarts and Nexra
@@ -24,20 +25,12 @@ import json
 import os
 import tempfile
 import threading
-from urllib.parse import quote
 
 STORE_PATH = os.environ.get("NEXRA_SUB_STORE", "/var/lib/marzban/nexra_sub.json")
 PATCH_VERSION = 1
 
-# A config that connects nowhere: the app lists it, by its name, and that is
-# all it is for. 127.0.0.1:1 so that even a tap on it only fails locally.
-_MESSAGE_LINK = (
-    "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1"
-    "?encryption=none&security=none&type=tcp#{name}"
-)
-
-_ON_HOLD = "on_hold"
-_ENDED = ("limited", "expired")
+# Marzban user status -> the state the admin customizes in Nexra.
+_STATES = {"on_hold": "on_hold", "limited": "ended", "expired": "ended"}
 
 _lock = threading.Lock()
 _cache: dict = {"mtime": None, "data": {}}
@@ -118,20 +111,6 @@ def _settings_for(user) -> dict:
     return entry if isinstance(entry, dict) else {}
 
 
-class _SafeDict(dict):
-    """Leaves an unknown {NAME} as it was written instead of failing."""
-
-    def __missing__(self, key):
-        return "{" + key + "}"
-
-
-def _fill(text: str, variables: dict) -> str:
-    try:
-        return str(text).format_map(_SafeDict(variables or {}))
-    except Exception:
-        return str(text)
-
-
 # ----------------------------------------------------------------- api ----
 
 def profile_title(user, default: str) -> str:
@@ -143,29 +122,11 @@ def profile_title(user, default: str) -> str:
 
 def remark_template(user, template: str) -> str:
     try:
-        if _status(user) != _ON_HOLD:
+        state = _STATES.get(_status(user))
+        if not state:
             return template
-        renames = (_settings_for(user).get(_ON_HOLD) or {}).get("renames") or {}
+        renames = (_settings_for(user).get(state) or {}).get("renames") or {}
         new = renames.get(template)
         return new if isinstance(new, str) and new.strip() else template
     except Exception:
         return template
-
-
-def customize_links(user, links: list[str], variables: dict | None = None) -> list[str]:
-    try:
-        state = _status(user)
-        settings = _settings_for(user)
-        if state == _ON_HOLD:
-            key = _ON_HOLD
-        elif state in _ENDED:
-            key = "ended"
-        else:
-            return links
-        messages = [m for m in ((settings.get(key) or {}).get("messages") or []) if isinstance(m, str) and m.strip()]
-        if not messages:
-            return links
-        fake = [_MESSAGE_LINK.format(name=quote(_fill(m, variables), safe="")) for m in messages]
-        return fake + list(links) if key == _ON_HOLD else fake
-    except Exception:
-        return links

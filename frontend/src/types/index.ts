@@ -476,11 +476,12 @@ export interface BusinessReport {
 // patch on Marzban.
 export interface SubStateCustomization {
     enabled: boolean
-    messages: string[]
+    /** New config names, keyed by the Marzban host remark they replace. */
+    renames: Record<string, string>
 }
 
 export interface SubCustomizationSettings {
-    on_hold: SubStateCustomization & { renames: Record<string, string> }
+    on_hold: SubStateCustomization
     ended: SubStateCustomization
 }
 
@@ -496,7 +497,7 @@ export interface SubPreviewConfig {
 export interface SubCustomizationData {
     settings: SubCustomizationSettings
     variables: string[]
-    limits: { messages: number; text: number }
+    limits: { text: number }
     supported: boolean
     preview: {
         sample_user: {

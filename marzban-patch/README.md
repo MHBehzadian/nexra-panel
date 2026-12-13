@@ -2,11 +2,11 @@
 
 Lets each Nexra admin choose what their users see in the VPN app:
 
-- **Before the subscription starts** (on hold): message lines above the
-  configs, and new names for the configs. The real configs stay so the user
-  can connect and start the subscription.
-- **After it ends** (out of traffic or expired): message lines in place of
-  the configs.
+- **Before the subscription starts** (on hold): new names for their configs.
+- **After it ends** (out of traffic or expired): new names for their configs,
+  e.g. "⛔ حجم اشتراکت تموم شده".
+
+Only names change: no config is added or removed.
 - For every user, the subscription's name in the app is the user's own
   username (instead of "Subscription").
 

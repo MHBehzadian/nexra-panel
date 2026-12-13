@@ -180,7 +180,7 @@ async def get_sub_customization(
     data = {
         "settings": sub_customization.load(admin).model_dump(),
         "variables": sub_customization.VARIABLES,
-        "limits": {"messages": sub_customization.MAX_MESSAGES, "text": sub_customization.MAX_TEXT},
+        "limits": {"text": sub_customization.MAX_TEXT},
         "supported": bool(panel and panel.panel_type == "marzban"),
         "preview": None,
         "sync": None,

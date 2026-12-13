@@ -3,13 +3,13 @@ before their subscription starts and after it ends.
 
 Two states, each switched on separately by the admin:
 
-- on_hold: the user was made "on hold" and has not connected yet. The real
-  configs must stay, or the user could never connect and start the
-  subscription, so the admin can only rename them and put message lines
-  above them.
-- ended: out of traffic or expired. The real configs no longer connect, so
-  they are replaced by the admin's message lines, each shown as a config
-  that goes nowhere.
+- on_hold: the user was made "on hold" and has not connected yet.
+- ended: out of traffic or expired.
+
+In both, the admin only renames the configs the user already gets: no
+config is added or removed, so an on-hold user can still connect and start
+the subscription, and a renewed user gets their configs back under their
+own names with the next subscription update.
 
 Nexra only stores this and hands it to Marzban. Marzban applies it while
 serving a subscription, through the Nexra patch (marzban-patch/ in this
@@ -19,8 +19,8 @@ output; nothing breaks.
 
 Stored on Admins.sub_customization as JSON:
 
-    {"on_hold": {"enabled": bool, "messages": [str], "renames": {template: str}},
-     "ended":   {"enabled": bool, "messages": [str]}}
+    {"on_hold": {"enabled": bool, "renames": {template: str}},
+     "ended":   {"enabled": bool, "renames": {template: str}}}
 
 `renames` is keyed by the Marzban host's remark template (e.g. "🇩🇪 Germany"
 or "{USERNAME} {DATA_LEFT}"), which is what stays the same between users.
@@ -40,7 +40,6 @@ from backend.db.model import Admins, Panels
 from backend.services.marzban.api import APIService
 from backend.utils.logger import logger
 
-MAX_MESSAGES = 8
 MAX_TEXT = 120
 MAX_RENAMES = 200
 
@@ -67,16 +66,6 @@ def _clean_text(value: str) -> str:
 
 class StateCustomization(BaseModel):
     enabled: bool = False
-    messages: list[str] = Field(default_factory=list)
-
-    @field_validator("messages", mode="before")
-    @classmethod
-    def _messages(cls, v):
-        out = [_clean_text(m) for m in (v or []) if isinstance(m, str)]
-        return [m for m in out if m][:MAX_MESSAGES]
-
-
-class OnHoldCustomization(StateCustomization):
     renames: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("renames", mode="before")
@@ -95,11 +84,8 @@ class OnHoldCustomization(StateCustomization):
 
 
 class SubCustomization(BaseModel):
-    on_hold: OnHoldCustomization = Field(default_factory=OnHoldCustomization)
+    on_hold: StateCustomization = Field(default_factory=StateCustomization)
     ended: StateCustomization = Field(default_factory=StateCustomization)
-
-    def is_empty(self) -> bool:
-        return not (self.on_hold.enabled or self.ended.enabled)
 
 
 def load(admin: Admins) -> SubCustomization:
@@ -110,10 +96,10 @@ def load(admin: Admins) -> SubCustomization:
 
 
 def save(db: Session, admin: Admins, value: SubCustomization) -> None:
-    # A switched-off state keeps what was written in it, so turning it back
-    # on doesn't start from nothing.
-    has_content = value.on_hold.messages or value.on_hold.renames or value.ended.messages
-    admin.sub_customization = value.model_dump_json() if (has_content or not value.is_empty()) else None
+    # A switched-off state keeps its names, so turning it back on doesn't
+    # start from nothing.
+    has_anything = value.on_hold.enabled or value.ended.enabled or value.on_hold.renames or value.ended.renames
+    admin.sub_customization = value.model_dump_json() if has_anything else None
     db.commit()
 
 
@@ -127,13 +113,10 @@ def build_payload(db: Session, panel: Panels) -> dict:
     for admin in db.query(Admins).filter(Admins.panel == panel.name).all():
         value = load(admin)
         entry: dict = {}
-        if value.on_hold.enabled:
-            entry["on_hold"] = {
-                "messages": value.on_hold.messages,
-                "renames": value.on_hold.renames,
-            }
-        if value.ended.enabled and value.ended.messages:
-            entry["ended"] = {"messages": value.ended.messages}
+        for state in ("on_hold", "ended"):
+            part: StateCustomization = getattr(value, state)
+            if part.enabled and part.renames:
+                entry[state] = {"renames": part.renames}
         if entry:
             admins[admin.username] = entry
     body = {"version": PAYLOAD_VERSION, "admins": admins}
