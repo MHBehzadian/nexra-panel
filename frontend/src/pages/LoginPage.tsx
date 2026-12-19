@@ -131,8 +131,11 @@ const styles = `
 
 /* ---------------------------------------------------------- Yalda night
    Only a pomegranate on the logo: no words, and the page behind it as ever. */
-.nx-yalda-logo{position:relative;display:inline-block}
-.nx-yalda-pom{position:absolute;top:-14px;right:-22px;width:38px;height:38px;transform:rotate(12deg);
+/* Wholly outside the logo, past its top-right corner: whatever the logo's
+   shape — a tall mark or a wide wordmark uploaded in Settings — the fruit
+   never covers any of it. */
+.nx-yalda-logo{position:relative;display:inline-block;line-height:0}
+.nx-yalda-pom{position:absolute;left:calc(100% + 2px);bottom:calc(100% - 14px);width:34px;height:34px;transform:rotate(12deg);
   filter:drop-shadow(0 5px 10px rgba(160,15,35,.35));animation:nx-yalda-sway 4s ease-in-out infinite}
 @keyframes nx-yalda-sway{0%,100%{transform:rotate(12deg)}50%{transform:rotate(2deg) translateY(-1px)}}
 @media (prefers-reduced-motion:reduce){.nx-yalda-pom{animation:none}}
