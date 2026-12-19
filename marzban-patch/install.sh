@@ -5,6 +5,10 @@
 #   install:   curl -fsSL <raw url>/marzban-patch/install.sh | sudo bash -s -- install <git ref>
 #   rollback:  curl -fsSL <raw url>/marzban-patch/install.sh | sudo bash -s -- rollback
 #
+# Or from the single-file bundle (make-bundle.sh), which carries the patch
+# files itself and needs no access to this repository:
+#   sudo bash nexra-marzban-patch.sh install      (or: rollback)
+#
 # What install does, in order, stopping at the first problem before anything
 # is changed:
 #   1. checks Marzban is 0.8.4 and that /opt/marzban/custom/share.py, if there
@@ -128,7 +132,9 @@ do_rollback() {
 
 do_install() {
   local ref="$1"
-  [[ -n "$ref" ]] || die "usage: install.sh install <git ref>"
+  # NEXRA_PATCH_DIR: a local copy of marzban-patch/ (the bundle sets it), in
+  # place of downloading the files at <git ref>.
+  [[ -n "$ref" || -n "${NEXRA_PATCH_DIR:-}" ]] || die "usage: install.sh install <git ref>"
 
   info "Checking Marzban"
   [[ -f "$COMPOSE" ]] || die "$COMPOSE not found."
@@ -143,13 +149,18 @@ do_install() {
   anchor_count="$(grep -cE '^[[:space:]]*-[[:space:]]*/var/lib/marzban:/var/lib/marzban[[:space:]]*$' "$COMPOSE" || true)"
   [[ "$anchor_count" == "1" ]] || die "could not find the '/var/lib/marzban:/var/lib/marzban' volume line in $COMPOSE."
 
-  info "Downloading the patch ($ref)"
+  info "Getting the patch (${NEXRA_PATCH_DIR:-$ref})"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  local base="$REPO_RAW/$ref/marzban-patch"
-  curl -fsSL "$base/v0.8.4/share.py" -o "$tmp/share.py" || die "download of share.py failed."
-  curl -fsSL "$base/v0.8.4/subscription.py" -o "$tmp/subscription.py" || die "download of subscription.py failed."
-  curl -fsSL "$base/nexra_sub.py" -o "$tmp/nexra_sub.py" || die "download of nexra_sub.py failed."
+  if [[ -n "${NEXRA_PATCH_DIR:-}" ]]; then
+    cp "$NEXRA_PATCH_DIR/v0.8.4/share.py" "$NEXRA_PATCH_DIR/v0.8.4/subscription.py" "$NEXRA_PATCH_DIR/nexra_sub.py" "$tmp/" \
+      || die "patch files missing in $NEXRA_PATCH_DIR."
+  else
+    local base="$REPO_RAW/$ref/marzban-patch"
+    curl -fsSL "$base/v0.8.4/share.py" -o "$tmp/share.py" || die "download of share.py failed."
+    curl -fsSL "$base/v0.8.4/subscription.py" -o "$tmp/subscription.py" || die "download of subscription.py failed."
+    curl -fsSL "$base/nexra_sub.py" -o "$tmp/nexra_sub.py" || die "download of nexra_sub.py failed."
+  fi
   for f in share.py subscription.py nexra_sub.py; do
     compose exec -T marzban python -c "import ast, sys; ast.parse(sys.stdin.read())" < "$tmp/$f" \
       || die "$f does not parse with Marzban's Python."
@@ -158,6 +169,7 @@ do_install() {
   install_pages
 
   local backup="$MZ_DIR/nexra-backup-$(date +%Y%m%d-%H%M%S)"
+  while [[ -e "$backup" ]]; do sleep 1; backup="$MZ_DIR/nexra-backup-$(date +%Y%m%d-%H%M%S)"; done
   info "Backing up to $backup"
   mkdir -p "$backup"
   cp -a "$COMPOSE" "$backup/docker-compose.yml"
@@ -216,5 +228,5 @@ command -v docker >/dev/null || die "docker not found."
 case "${1:-}" in
   install)  do_install "${2:-}" ;;
   rollback) do_rollback ;;
-  *) echo "usage: install.sh install <git ref> | rollback"; exit 1 ;;
+  *) if [[ -n "${NEXRA_PATCH_DIR:-}" ]]; then echo "usage: bash nexra-marzban-patch.sh install | rollback"; else echo "usage: install.sh install <git ref> | rollback"; fi; exit 1 ;;
 esac
