@@ -4,21 +4,24 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { subCustomizationAPI } from '@/lib/api'
+import { SubPagePicker } from '@/pages/components/SubPagePicker'
 import { getUserRole } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { SubCustomizationData, SubCustomizationSettings, SubPreviewConfig, SubStateCustomization } from '@/types'
 
-type Tab = 'on_hold' | 'active' | 'ended'
+type Tab = 'on_hold' | 'active' | 'ended' | 'page'
 
 const TABS: { value: Tab; label: string; soon?: boolean }[] = [
     { value: 'on_hold', label: 'قبل از شروع اشتراک' },
     { value: 'active', label: 'هنگام استفاده', soon: true },
     { value: 'ended', label: 'بعد از اتمام حجم یا زمان' },
+    { value: 'page', label: 'صفحه‌ی ساب در مرورگر' },
 ]
 
 const EMPTY: SubCustomizationSettings = {
     on_hold: { enabled: false, renames: {} },
     ended: { enabled: false, renames: {} },
+    page: 'default',
 }
 
 const VARIABLE_LABELS: Record<string, string> = {
@@ -366,7 +369,7 @@ export function SubCustomizationPage(): JSX.Element {
             : tab === 'ended'
               ? { used: sample?.data_limit || 0, limit: sample?.data_limit || 0 }
               : { used: sample?.used_traffic || 0, limit: sample?.data_limit || 0 }
-    const state: SubStateCustomization | null = tab === 'active' ? null : settings[tab]
+    const state: SubStateCustomization | null = tab === 'on_hold' || tab === 'ended' ? settings[tab] : null
     // An ended user whose admin set no names here gets the server's default:
     // the first config keeps its name, the rest take turns between these two
     // (see marzban-patch/nexra_sub.py).
@@ -417,8 +420,8 @@ export function SubCustomizationPage(): JSX.Element {
                 <div>
                     <h1 className="text-2xl font-bold">کاستومایز اشتراک‌ها</h1>
                     <p className="text-sm text-muted-foreground">
-                        تعیین کنید کاربرهاتون قبل از شروع و بعد از تموم شدن اشتراک، توی اپ چی ببینن. لینک ساب هیچ تغییری
-                        نمی‌کنه.
+                        تعیین کنید کاربرهاتون قبل از شروع و بعد از تموم شدن اشتراک توی اپ چی ببینن، و با باز کردن لینک ساب
+                        توی مرورگر چه صفحه‌ای ببینن. لینک ساب هیچ تغییری نمی‌کنه.
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -460,6 +463,15 @@ export function SubCustomizationPage(): JSX.Element {
                 ))}
             </div>
 
+            {tab === 'page' ? (
+                <SubPagePicker
+                    pages={data?.pages ?? []}
+                    installed={data?.installed_pages ?? null}
+                    selected={settings.page}
+                    onSelect={(page) => setSettings((s) => ({ ...s, page }))}
+                    hasSample={Boolean(sample)}
+                />
+            ) : (
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
                 <Card>
                     <CardHeader>
@@ -475,7 +487,7 @@ export function SubCustomizationPage(): JSX.Element {
                     <CardContent className="space-y-5">
                         {loading && !data ? (
                             <p className="text-sm text-muted-foreground">در حال بارگذاری…</p>
-                        ) : tab === 'active' ? null : (
+                        ) : tab !== 'on_hold' && tab !== 'ended' ? null : (
                             <>
                                 <EnabledSwitch
                                     label="فعال باشه"
@@ -509,6 +521,7 @@ export function SubCustomizationPage(): JSX.Element {
                     <PhonePreview title={vars.USERNAME} rows={rows} usage={usage} />
                 </div>
             </div>
+            )}
         </div>
     )
 }

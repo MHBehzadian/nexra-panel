@@ -42,6 +42,16 @@ except Exception:
     _nx = None
 
 
+def _nexra_page(user, request):
+    """The page the user's admin chose in Nexra, or None for Marzban's own."""
+    if _nx is None:
+        return None
+    try:
+        return _nx.render_page(user, request)
+    except Exception:
+        return None
+
+
 def _profile_title(user) -> str:
     """The name the VPN app shows above the configs: the user's own username."""
     if _nx is None:
@@ -72,6 +82,9 @@ def user_subscription(
 
     accept_header = request.headers.get("Accept", "")
     if "text/html" in accept_header:
+        nexra_page = _nexra_page(user, request)
+        if nexra_page is not None:
+            return HTMLResponse(nexra_page)
         return HTMLResponse(
             render_template(
                 SUBSCRIPTION_PAGE_TEMPLATE,
@@ -231,6 +244,29 @@ try:
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
             return _nx.status()
+
+        @_nx_router.get("/sub-page-preview")
+        def nexra_sub_page_preview(
+            page: str,
+            username: str,
+            origin: str = "",
+            db: Session = Depends(get_db),
+            admin: _NxAdmin = Depends(_NxAdmin.check_sudo_admin),
+        ):
+            """One page rendered for one real user, for Nexra's preview.
+            page is a slug from status()["pages"], or "default"."""
+            dbuser = crud.get_user(db, username)
+            if not dbuser:
+                raise HTTPException(status_code=404, detail="User not found")
+            user = UserResponse.model_validate(dbuser)
+            try:
+                if page == "default":
+                    html = render_template(SUBSCRIPTION_PAGE_TEMPLATE, {"user": user})
+                else:
+                    html = _nx.render_page_as(page, user, origin or None)
+            except Exception as e:
+                raise HTTPException(status_code=422, detail=f"Page could not be rendered: {e}")
+            return HTMLResponse(html)
 
         _nx_outer = APIRouter()
         _nx_outer.include_router(router)

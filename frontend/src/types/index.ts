@@ -483,6 +483,19 @@ export interface SubStateCustomization {
 export interface SubCustomizationSettings {
     on_hold: SubStateCustomization
     ended: SubStateCustomization
+    /** The page a browser shows for the subscription link: "default" or a SubPage slug. */
+    page: string
+}
+
+/** A subscription page (browser view) from the catalog. */
+export interface SubPage {
+    slug: string
+    name: string
+    author: string
+    homepage: string
+    description: string
+    /** What the page loads from other sites while open. */
+    loads: string
 }
 
 export interface SubPreviewConfig {
@@ -511,4 +524,7 @@ export interface SubCustomizationData {
     } | null
     /** synced: live on Marzban; not_installed: Marzban has no Nexra patch yet; error: Marzban unreachable. */
     sync: 'synced' | 'not_installed' | 'error' | null
+    pages: SubPage[]
+    /** Slugs installed on this panel's Marzban; null when unknown (patch missing or older). */
+    installed_pages: string[] | null
 }

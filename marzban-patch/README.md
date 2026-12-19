@@ -11,6 +11,14 @@ Lets each Nexra admin rename their users' configs, as seen in the VPN app:
 Only names change: no config is added or removed. For every user, the
 subscription's name in the app is the user's own username.
 
+Each admin can also choose the **page a browser shows** for their users'
+subscription link, among Marzban's own and the pages written for Marzban
+that install.sh downloads (Marzban Sub by x0sina, Marzban Templates 01 by
+MuhammadAshouri; each pinned to one version and checked by SHA-256, into
+`/var/lib/marzban/nexra-pages/<slug>/index.html`). Apps are not affected. A
+missing page, or one that fails to render for a user, falls back to
+Marzban's own page.
+
 Admins set this on the **کاستومایز اشتراک‌ها** page of their Nexra panel.
 Nexra pushes it to Marzban (`PUT /api/nexra/sub-customization`, sudo only);
 Marzban keeps it in `/var/lib/marzban/nexra_sub.json` and applies it while

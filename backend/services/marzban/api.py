@@ -502,6 +502,16 @@ class APIService:
             body = {}
         return response.status_code, body
 
+    async def get_sub_page_preview(self, page: str, username: str, origin: str) -> tuple[int, str]:
+        await self._login()
+        response = self.session.get(
+            f"{self.url}api/nexra/sub-page-preview",
+            headers=self.headers,
+            params={"page": page, "username": username, "origin": origin},
+            timeout=self._request_timeout,
+        )
+        return response.status_code, response.text
+
     async def push_sub_customization(self, payload: dict) -> int:
         await self._login()
         response = self.session.put(

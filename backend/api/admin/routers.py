@@ -184,6 +184,10 @@ async def get_sub_customization(
         "supported": bool(panel and panel.panel_type == "marzban"),
         "preview": None,
         "sync": None,
+        # The page catalog; "installed" says which of them this panel's
+        # Marzban has (None: unknown, the patch is missing or older).
+        "pages": sub_customization.PAGES,
+        "installed_pages": None,
     }
     if not data["supported"] or not panel.is_active:
         return ResponseModel(success=True, message="Subscription customization retrieved", data=data)
@@ -194,7 +198,7 @@ async def get_sub_customization(
         logger.warning(f"Sub customization: preview for {admin.username} failed: {e}")
     # Also catches up a Marzban that missed an earlier save (it was down, or
     # the patch went in after the settings were made).
-    data["sync"] = await sub_customization.sync(db, panel)
+    data["sync"], data["installed_pages"] = await sub_customization.sync(db, panel)
     return ResponseModel(success=True, message="Subscription customization retrieved", data=data)
 
 
@@ -214,9 +218,30 @@ async def put_sub_customization(
         )
 
     sub_customization.save(db, admin, value)
-    sync_state = await sub_customization.sync(db, panel) if panel.is_active else "error"
+    sync_state, _ = await sub_customization.sync(db, panel) if panel.is_active else ("error", None)
     return ResponseModel(
         success=True,
         message="Subscription customization saved",
         data={"settings": sub_customization.load(admin).model_dump(), "sync": sync_state},
     )
+
+
+@router.get("/sub-customization/page-preview", description="A subscription page rendered by Marzban for one of the admin's users")
+async def get_sub_page_preview(
+    page: str,
+    db: Session = Depends(get_db),
+    current_admin: dict = Depends(get_current_admin),
+):
+    admin, panel, error = _sub_customization_context(db, current_admin)
+    if error:
+        return error
+    if not panel or panel.panel_type != "marzban" or not panel.is_active:
+        return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": "Marzban panel not available."})
+    try:
+        code, body = await sub_customization.page_preview(panel, admin, page)
+    except Exception as e:
+        logger.warning(f"Sub page preview for {admin.username} failed: {e}")
+        code, body = 502, "Marzban could not be reached"
+    if code != 200:
+        return JSONResponse(status_code=status.HTTP_200_OK, content={"success": False, "message": body[:300], "data": None})
+    return ResponseModel(success=True, message="Preview rendered", data={"html": body})

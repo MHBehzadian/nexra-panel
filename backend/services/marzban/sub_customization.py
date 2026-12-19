@@ -83,9 +83,40 @@ class StateCustomization(BaseModel):
         return out
 
 
+# Subscription pages: what a browser shows for the subscription link. The
+# files are installed on Marzban by marzban-patch/install.sh (same slugs,
+# pinned there by version and SHA-256); Marzban reports which it has.
+DEFAULT_PAGE = "default"
+PAGES = [
+    {
+        "slug": "marzban-sub",
+        "name": "Marzban Sub",
+        "author": "x0sina",
+        "homepage": "https://github.com/x0sina/marzban-sub",
+        "description": "شناخته‌شده‌ترین قالب مرزبان: مصرف، انقضا، لینک‌ها با کد QR و راهنمای برنامه‌ها.",
+        "loads": "اسکریپت، استایل، آیکون و فونت رو از چند سایت دیگه می‌گیره.",
+    },
+    {
+        "slug": "ashouri-01",
+        "name": "Marzban Templates 01",
+        "author": "MuhammadAshouri",
+        "homepage": "https://github.com/MuhammadAshouri/marzban-templates",
+        "description": "قالب ساده و دوزبانه با مصرف، انقضا، کد QR و دانلود برنامه‌ها.",
+        "loads": "اسکریپت و استایل رو از سایت‌های دیگه و مخزن سازنده می‌گیره.",
+    },
+]
+PAGE_SLUGS = {p["slug"] for p in PAGES}
+
+
 class SubCustomization(BaseModel):
     on_hold: StateCustomization = Field(default_factory=StateCustomization)
     ended: StateCustomization = Field(default_factory=StateCustomization)
+    page: str = DEFAULT_PAGE
+
+    @field_validator("page", mode="before")
+    @classmethod
+    def _page(cls, v):
+        return v if v in PAGE_SLUGS else DEFAULT_PAGE
 
 
 def load(admin: Admins) -> SubCustomization:
@@ -98,7 +129,10 @@ def load(admin: Admins) -> SubCustomization:
 def save(db: Session, admin: Admins, value: SubCustomization) -> None:
     # A switched-off state keeps its names, so turning it back on doesn't
     # start from nothing.
-    has_anything = value.on_hold.enabled or value.ended.enabled or value.on_hold.renames or value.ended.renames
+    has_anything = (
+        value.on_hold.enabled or value.ended.enabled or value.on_hold.renames or value.ended.renames
+        or value.page != DEFAULT_PAGE
+    )
     admin.sub_customization = value.model_dump_json() if has_anything else None
     db.commit()
 
@@ -117,6 +151,8 @@ def build_payload(db: Session, panel: Panels) -> dict:
             part: StateCustomization = getattr(value, state)
             if part.enabled and part.renames:
                 entry[state] = {"renames": part.renames}
+        if value.page != DEFAULT_PAGE:
+            entry["page"] = value.page
         if entry:
             admins[admin.username] = entry
     body = {"version": PAYLOAD_VERSION, "admins": admins}
@@ -126,28 +162,47 @@ def build_payload(db: Session, panel: Panels) -> dict:
     return body
 
 
-async def sync(db: Session, panel: Panels, force: bool = False) -> str:
-    """Bring the patch on this panel up to date. Returns "synced",
+async def sync(db: Session, panel: Panels, force: bool = False) -> tuple[str, list[str] | None]:
+    """Bring the patch on this panel up to date. Returns the state, "synced",
     "not_installed" (Marzban has no patch) or "error" (Marzban unreachable or
-    refusing). Never raises: the admin's settings are saved either way and
-    the next sync catches up."""
+    refusing), and the subscription pages Marzban has installed (None when
+    it couldn't say: no patch, or one from before pages). Never raises: the
+    admin's settings are saved either way and the next sync catches up."""
     api = APIService(url=panel.url, username=panel.username, password=panel.password)
     payload = build_payload(db, panel)
     try:
         code, current = await api.get_sub_customization_status()
         if code in (404, 405):
-            return "not_installed"
+            return "not_installed", None
         if code != 200:
-            return "error"
+            return "error", None
+        pages = current.get("pages") if isinstance(current.get("pages"), list) else None
         if not force and current.get("revision") == payload["revision"]:
-            return "synced"
+            return "synced", pages
         code = await api.push_sub_customization(payload)
         if code in (404, 405):
-            return "not_installed"
-        return "synced" if code == 200 else "error"
+            return "not_installed", None
+        return ("synced" if code == 200 else "error"), pages
     except Exception as e:
         logger.warning(f"Sub customization: could not sync panel {panel.name}: {e}")
-        return "error"
+        return "error", None
+
+
+async def page_preview(panel: Panels, admin: Admins, page: str) -> tuple[int, str]:
+    """(status, HTML or error) of one subscription page rendered by Marzban
+    for the admin's newest user. 404 when the admin has no user yet."""
+    if page != DEFAULT_PAGE and page not in PAGE_SLUGS:
+        return 422, "Unknown page"
+    api = APIService(url=panel.url, username=panel.username, password=panel.password)
+    users, _ = await api.list_newest_users(1, [admin.username])
+    if not users:
+        return 404, "No user to preview with"
+    origin = ""
+    if panel.sub_url:
+        parts = urlsplit(panel.sub_url)
+        if parts.scheme and parts.netloc:
+            origin = f"{parts.scheme}://{parts.netloc}"
+    return await api.get_sub_page_preview(page, users[0]["username"], origin)
 
 
 # ------------------------------------------------------------- preview ----

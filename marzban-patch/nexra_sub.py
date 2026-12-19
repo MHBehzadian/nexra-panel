@@ -22,6 +22,10 @@ What it does:
   config keeps its name, the rest take turns between a Persian and an
   English "your subscription has ended" line.
 
+- render_page(user, request): the page a browser gets for the subscription
+  link, if the user's admin chose one of the pages installed in PAGES_DIR;
+  None (Marzban's own page) otherwise or on any error.
+
 What each admin set is pushed here by Nexra (PUT /api/nexra/sub-customization,
 sudo admins only, registered by subscription.py) and kept in STORE_PATH, so
 it survives restarts and Nexra being unreachable. Nothing here calls out.
@@ -35,7 +39,14 @@ import tempfile
 import threading
 
 STORE_PATH = os.environ.get("NEXRA_SUB_STORE", "/var/lib/marzban/nexra_sub.json")
-PATCH_VERSION = 2
+# Subscription pages, one folder each: <slug>/index.html. install.sh puts the
+# catalog's pages here; /var/lib/marzban is already a volume.
+PAGES_DIR = os.environ.get("NEXRA_SUB_PAGES", "/var/lib/marzban/nexra-pages")
+PATCH_VERSION = 3
+
+# How each page expects user.subscription_url: "url" complete, "path" with
+# the page adding the site itself. Pages not listed get Marzban's own value.
+PAGE_URL_MODES = {"marzban-sub": "path", "ashouri-01": "url"}
 
 # Marzban user status -> the state an admin customizes in Nexra.
 _STATES = {"on_hold": "on_hold", "limited": "ended", "expired": "ended"}
@@ -110,9 +121,28 @@ def save(payload: dict) -> None:
         raise
 
 
+def _installed_pages() -> list[str]:
+    try:
+        return sorted(
+            name for name in os.listdir(PAGES_DIR)
+            if _valid_slug(name) and os.path.isfile(os.path.join(PAGES_DIR, name, "index.html"))
+        )
+    except OSError:
+        return []
+
+
+def _valid_slug(name: str) -> bool:
+    return bool(name) and len(name) <= 40 and all(c.islower() or c.isdigit() or c == "-" for c in name)
+
+
 def status() -> dict:
     _, revision = _load()
-    return {"installed": True, "patch_version": PATCH_VERSION, "revision": revision}
+    return {
+        "installed": True,
+        "patch_version": PATCH_VERSION,
+        "revision": revision,
+        "pages": _installed_pages(),
+    }
 
 
 # ------------------------------------------------------------- helpers ----
@@ -179,3 +209,89 @@ def remark_template(format_variables, index: int, template: str) -> str:
         return template
     except Exception:
         return template
+
+
+# ----------------------------------------------------- subscription pages ----
+
+_page_env = None
+
+
+def _environment():
+    """Marzban's own Jinja environment (its filters such as bytesformat and
+    datetime, and now()), reading from PAGES_DIR. Built once."""
+    global _page_env
+    if _page_env is None:
+        import jinja2
+        from app.templates import env as marzban_env
+
+        _page_env = marzban_env.overlay(loader=jinja2.FileSystemLoader(PAGES_DIR), autoescape=False)
+    return _page_env
+
+
+class _PageUser:
+    """The user as the page sees it: Marzban's own user object, with the
+    subscription URL in the form this page expects."""
+
+    def __init__(self, user, subscription_url: str):
+        self._user = user
+        self.subscription_url = subscription_url
+
+    def __getattr__(self, name):
+        return getattr(self._user, name)
+
+
+def _subscription_url(user, page: str, origin: str | None) -> str:
+    value = str(_get(user, "subscription_url") or "")
+    mode = PAGE_URL_MODES.get(page)
+    if not mode:
+        return value
+    if value.startswith(("http://", "https://")):
+        if mode == "url":
+            return value
+        rest = value.split("://", 1)[1]
+        return "/" + rest.split("/", 1)[1] if "/" in rest else "/"
+    if mode == "path" or not origin:
+        return value
+    return origin.rstrip("/") + "/" + value.lstrip("/")
+
+
+def _origin(request) -> str | None:
+    try:
+        headers = request.headers
+        scheme = (headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = headers.get("x-forwarded-host") or headers.get("host") or request.url.netloc
+        return f"{scheme}://{host.split(',')[0].strip()}"
+    except Exception:
+        return None
+
+
+def chosen_page(user) -> str | None:
+    try:
+        admins, _ = _load()
+        admin = _get(user, "admin")
+        name = str(_get(admin, "username") or "").strip().lower() if admin is not None else ""
+        page = (admins.get(name) or {}).get("page")
+        if isinstance(page, str) and _valid_slug(page) and os.path.isfile(os.path.join(PAGES_DIR, page, "index.html")):
+            return page
+    except Exception:
+        pass
+    return None
+
+
+def render_page_as(page: str, user, origin: str | None) -> str:
+    """Render one installed page for one user. Raises on failure (previews
+    want the error); render_page() is the safe one."""
+    if not _valid_slug(page):
+        raise ValueError("bad page name")
+    template = _environment().get_template(f"{page}/index.html")
+    return template.render({"user": _PageUser(user, _subscription_url(user, page, origin))})
+
+
+def render_page(user, request) -> str | None:
+    page = chosen_page(user)
+    if not page:
+        return None
+    try:
+        return render_page_as(page, user, _origin(request))
+    except Exception:
+        return None

@@ -10,7 +10,10 @@
 #   1. checks Marzban is 0.8.4 and that /opt/marzban/custom/share.py, if there
 #      is one, is either the earlier Nexra patch or this one;
 #   2. downloads share.py, subscription.py and nexra_sub.py at <git ref> and
-#      has Marzban's own Python check that they parse;
+#      has Marzban's own Python check that they parse; downloads the
+#      subscription pages below from their authors, each pinned to one
+#      version and checked against its SHA-256 (a page that fails is skipped,
+#      it is only not offered);
 #   3. backs up docker-compose.yml and custom/ to /opt/marzban/nexra-backup-<time>;
 #   4. puts the files in custom/, mounts them in docker-compose.yml, and
 #      restarts the Marzban container (users drop for a few seconds);
@@ -24,6 +27,15 @@ CUSTOM="$MZ_DIR/custom"
 COMPOSE="$MZ_DIR/docker-compose.yml"
 REPO_RAW="${NEXRA_REPO_RAW:-https://raw.githubusercontent.com/MHBehzadian/nexra-panel}"
 MARZBAN_VERSION="0.8.4"
+# Where Marzban (nexra_sub.PAGES_DIR) reads the subscription pages from:
+# inside /var/lib/marzban, which is already a volume.
+PAGES_DIR="${PAGES_DIR:-/var/lib/marzban/nexra-pages}"
+
+# Subscription pages written for Marzban: "slug|pinned download URL|sha256".
+PAGES=(
+  "marzban-sub|https://github.com/x0sina/marzban-sub/releases/download/sub2.1/index.html|29fc547919850a2cd17e01b498cad08222e2a81e027a3bef27af87a688fdde7c"
+  "ashouri-01|https://raw.githubusercontent.com/MuhammadAshouri/marzban-templates/d67d0d4cc72a2cd312293f5a10127b8278b4cbf6/template-01/index.html|4b54b278a564656e836d8a3d0399af97a52aaf5d0cdb2cf8ae352da90e967b2f"
+)
 STARTUP_TIMEOUT=${STARTUP_TIMEOUT:-120}
 
 # docker-compose mounts this patch needs, as "host path:container path".
@@ -73,6 +85,32 @@ restore_backup() {
   fi
 }
 
+install_pages() {
+  info "Installing subscription pages in $PAGES_DIR"
+  mkdir -p "$PAGES_DIR"
+  local entry slug url sha got
+  for entry in "${PAGES[@]}"; do
+    IFS='|' read -r slug url sha <<< "$entry"
+    if [[ -f "$PAGES_DIR/$slug/index.html" ]] \
+      && [[ "$(sha256sum "$PAGES_DIR/$slug/index.html" | cut -d' ' -f1)" == "$sha" ]]; then
+      echo "    $slug: already installed"
+      continue
+    fi
+    if ! curl -fsSL "$url" -o "$tmp/page.html"; then
+      red "    $slug: download failed, skipped (it won't be offered)"
+      continue
+    fi
+    got="$(sha256sum "$tmp/page.html" | cut -d' ' -f1)"
+    if [[ "$got" != "$sha" ]]; then
+      red "    $slug: file differs from the pinned version, skipped"
+      continue
+    fi
+    mkdir -p "$PAGES_DIR/$slug"
+    install -m 0644 "$tmp/page.html" "$PAGES_DIR/$slug/index.html"
+    echo "    $slug: installed"
+  done
+}
+
 do_rollback() {
   local backup
   backup="$(latest_backup)"
@@ -116,6 +154,8 @@ do_install() {
     compose exec -T marzban python -c "import ast, sys; ast.parse(sys.stdin.read())" < "$tmp/$f" \
       || die "$f does not parse with Marzban's Python."
   done
+
+  install_pages
 
   local backup="$MZ_DIR/nexra-backup-$(date +%Y%m%d-%H%M%S)"
   info "Backing up to $backup"

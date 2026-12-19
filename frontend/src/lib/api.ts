@@ -130,6 +130,16 @@ export const subCustomizationAPI = {
         }
         return response.data.data
     },
+    /** A subscription page as Marzban renders it for one of the admin's users. */
+    pagePreview: async (page: string): Promise<string> => {
+        const response = await api.get<ResponseModel<{ html: string }>>(`/admin/sub-customization/page-preview`, {
+            params: { page },
+        })
+        if (!response.data.success || !response.data.data) {
+            throw new Error(response.data.message || 'Preview failed')
+        }
+        return response.data.data.html
+    },
     save: async (
         settings: SubCustomizationSettings
     ): Promise<{ settings: SubCustomizationSettings; sync: SubCustomizationData['sync'] }> => {
