@@ -45,6 +45,11 @@ DEFAULTS = {
     "node_coefficient_history": {},
     "festival_enabled": True,
     "festival_ends_at": "2026-11-27T23:59:00+03:30",
+    # Yalda night: a small pomegranate on the login logo, beside the
+    # dashboard's title and as the tab icon — nothing else. On out of the box
+    # for Yalda 2026, until the morning after it (1 Dey) in Tehran.
+    "yalda_enabled": True,
+    "yalda_ends_at": "2026-12-22T08:00:00+03:30",
 }
 
 
@@ -135,12 +140,27 @@ def get_festival(data: dict | None = None) -> dict:
     }
 
 
+def get_yalda(data: dict | None = None) -> dict:
+    data = data or _read()
+    enabled = bool(data.get("yalda_enabled"))
+    try:
+        ends_at = parse_festival_end(data.get("yalda_ends_at") or "")
+    except ValueError:
+        ends_at = None
+    return {
+        "enabled": enabled,
+        "ends_at": ends_at.isoformat() if ends_at else "",
+        "active": enabled and (ends_at is None or ends_at > datetime.now(timezone.utc)),
+    }
+
+
 def get_public_branding() -> dict:
     data = _read()
     return {
         "login_title": data.get("login_title") or "Nexra Panel",
         "has_logo": os.path.exists(LOGO_PATH),
         "festival": get_festival(data),
+        "yalda": get_yalda(data),
     }
 
 

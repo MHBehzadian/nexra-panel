@@ -824,6 +824,15 @@ async def update_panel_settings(
                 content={"success": False, "message": "Festival end time is not a valid date"},
             )
         patch["festival_ends_at"] = ends_at.isoformat() if ends_at else ""
+    if patch.get("yalda_ends_at") is not None:
+        try:
+            yalda_ends = parse_festival_end(patch["yalda_ends_at"])
+        except ValueError:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"success": False, "message": "Yalda end time is not a valid date"},
+            )
+        patch["yalda_ends_at"] = yalda_ends.isoformat() if yalda_ends else ""
     data = update_settings(patch)
     logger.info("Panel settings updated")
     return ResponseModel(

@@ -214,6 +214,9 @@ class SettingsInput(BaseModel):
     festival_enabled: Optional[bool] = None
     # ISO time with its offset, e.g. 2026-11-28T23:59:00+03:30; "" for no end.
     festival_ends_at: Optional[str] = None
+    yalda_enabled: Optional[bool] = None
+    # Same form as festival_ends_at.
+    yalda_ends_at: Optional[str] = None
 
 
 class NodeNamesInput(BaseModel):

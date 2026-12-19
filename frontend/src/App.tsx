@@ -16,6 +16,7 @@ import { Menu, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useFestival } from '@/hooks/useFestival'
 import { applyTheme } from '@/hooks/useTheme'
+import { useYalda, useYaldaTabIcon } from '@/hooks/useYalda'
 import { isWhiteLabel } from '@/lib/auth'
 
 // The name in the browser tab and the mobile menu. index.html says Nexra Panel
@@ -159,6 +160,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     // The festival dresses the whole panel (see .festival in globals.css), light
     // by default; this switches it on and off as it starts and ends.
     const { live: festivalLive } = useFestival()
+    useYaldaTabIcon(useYalda())
     useEffect(() => {
         applyTheme()
     }, [festivalLive])

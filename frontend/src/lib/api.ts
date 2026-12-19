@@ -1,3 +1,4 @@
+import type { YaldaInfo } from '@/lib/yalda'
 import type { FestivalInfo } from './festival'
 import { getApiClient } from './api-client'
 import { v4 as uuidv4 } from 'uuid'
@@ -554,12 +555,15 @@ export interface PanelSettings {
     festival_enabled: boolean
     festival_ends_at: string
     has_festival_banner: boolean
+    yalda_enabled: boolean
+    yalda_ends_at: string
 }
 
 export interface BrandingInfo {
     login_title: string
     has_logo: boolean
     festival?: FestivalInfo
+    yalda?: YaldaInfo
 }
 
 export function getLogoUrl(bust = false): string {

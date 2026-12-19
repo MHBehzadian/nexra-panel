@@ -31,6 +31,8 @@ import { SegmentedBar } from '@/components/charts/SegmentedBar'
 import { useBannerImage } from '@/hooks/useBannerImage'
 import { useFestival } from '@/hooks/useFestival'
 import { FestivalSlider } from '@/components/festival/FestivalSlider'
+import { useYalda } from '@/hooks/useYalda'
+import { Pomegranate } from '@/components/yalda/Pomegranate'
 import { ManageServersDialog } from './components/ManageServersDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -282,6 +284,7 @@ function NewsCarousel({ items }: { items: NewsFeedItem[] }): JSX.Element {
 
 export function DashboardPage() {
     const { festival, live: festivalLive } = useFestival()
+    const yalda = useYalda()
     const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -564,7 +567,10 @@ export function DashboardPage() {
         <div className="space-y-6 p-4 md:p-6 max-w-full overflow-x-hidden">
             {/* Page Title */}
             <div>
-                <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Dashboard</h1>
+                <h1 className="flex items-center gap-2 text-2xl md:text-3xl font-bold tracking-tight">
+                    Dashboard
+                    {yalda && <Pomegranate className="h-7 w-7 -translate-y-1 rotate-12 md:h-8 md:w-8" />}
+                </h1>
                 <p className="text-muted-foreground">Welcome back!</p>
             </div>
 

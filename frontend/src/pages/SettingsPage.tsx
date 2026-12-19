@@ -38,6 +38,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { NodeNamesCard } from './components/NodeNamesCard'
 import { festivalBannerUrl, setFestival } from '@/lib/festival'
+import { setYalda } from '@/lib/yalda'
+import { Pomegranate } from '@/components/yalda/Pomegranate'
 
 interface NewsItem {
     id: number
@@ -108,6 +110,11 @@ export function SettingsPage() {
     const [testingTelegram, setTestingTelegram] = useState(false)
     const [logoVersion, setLogoVersion] = useState(0)
 
+    // Yalda night
+    const [yaldaOn, setYaldaOn] = useState(false)
+    const [yaldaEnd, setYaldaEnd] = useState('')
+    const [savingYalda, setSavingYalda] = useState(false)
+
     // Black Friday festival
     const [festivalOn, setFestivalOn] = useState(false)
     const [festivalEnd, setFestivalEnd] = useState('')
@@ -126,6 +133,8 @@ export function SettingsPage() {
             setSettings(data)
             setFestivalOn(!!data.festival_enabled)
             setFestivalEnd(toTehranInput(data.festival_ends_at))
+            setYaldaOn(!!data.yalda_enabled)
+            setYaldaEnd(toTehranInput(data.yalda_ends_at))
         } catch (err: any) {
             console.error('Failed to fetch settings:', err)
         }
@@ -138,6 +147,26 @@ export function SettingsPage() {
             setFestival((await settingsAPI.getBranding()).festival)
         } catch {
             // The next page load picks it up.
+        }
+    }
+
+    const handleSaveYalda = async () => {
+        try {
+            setSavingYalda(true)
+            await settingsAPI.updateSettings({
+                yalda_enabled: yaldaOn,
+                yalda_ends_at: fromTehranInput(yaldaEnd),
+            })
+            try {
+                setYalda((await settingsAPI.getBranding()).yalda)
+            } catch {
+                // The panel picks it up on its next load.
+            }
+            alert(yaldaOn ? 'Yalda is on' : 'Yalda is off')
+        } catch (err: any) {
+            alert(err?.message || 'Failed to save Yalda')
+        } finally {
+            setSavingYalda(false)
         }
     }
 
@@ -629,6 +658,53 @@ export function SettingsPage() {
                     {savingSettings ? 'Saving...' : 'Save Settings'}
                 </Button>
             </div>
+
+            {/* Yalda night */}
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Pomegranate className="h-5 w-5" />
+                        Yalda Night
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                        While it is on, a small pomegranate sits on the login logo, beside the
+                        dashboard's title and in the browser tab. Nothing else changes. It switches
+                        itself off when the end time passes.
+                    </p>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <input
+                            type="checkbox"
+                            className="h-4 w-4"
+                            checked={yaldaOn}
+                            onChange={(e) => setYaldaOn(e.target.checked)}
+                            disabled={!settings}
+                        />
+                        Yalda is on
+                    </label>
+                    <div className="space-y-2 md:max-w-sm">
+                        <label className="text-sm font-medium">Ends at (Tehran time)</label>
+                        <Input
+                            type="datetime-local"
+                            value={yaldaEnd}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setYaldaEnd(e.target.value)}
+                            disabled={!settings}
+                        />
+                        {yaldaEnd && (
+                            <p className="text-xs font-medium" dir="ltr">Ends: {tehranLabel(yaldaEnd)}</p>
+                        )}
+                    </div>
+                    <Button
+                        onClick={handleSaveYalda}
+                        disabled={savingYalda || !settings}
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                    >
+                        {savingYalda ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        {savingYalda ? 'Saving...' : 'Save Yalda'}
+                    </Button>
+                </CardContent>
+            </Card>
 
             {/* Black Friday festival */}
             <Card>

@@ -8,6 +8,8 @@ import { setToken, getDecodedToken, isTokenValid, isWhiteLabelLogin, rememberLog
 import logo from '@/assets/logo.png'
 import { DiscountSticker, OFF_TEXTURE } from '@/components/festival/DiscountSticker'
 import { cachedFestival, isFestivalLive, setFestival, type FestivalInfo } from '@/lib/festival'
+import { cachedYalda, isYaldaLive, setYalda, type YaldaInfo } from '@/lib/yalda'
+import { Pomegranate } from '@/components/yalda/Pomegranate'
 
 const styles = `
 .nx-login-root{
@@ -126,6 +128,14 @@ const styles = `
 .nx-bf .nx-foot{border-top-color:rgba(255,255,255,.08);color:rgba(255,255,255,.4)}
 .nx-bf .nx-foot .nx-bf-off{color:var(--bf-red)}
 @media (prefers-reduced-motion:reduce){.nx-bf-texture,.nx-bf-sticker,.nx-bf .nx-dot{animation:none}}
+
+/* ---------------------------------------------------------- Yalda night
+   Only a pomegranate on the logo: no words, and the page behind it as ever. */
+.nx-yalda-logo{position:relative;display:inline-block}
+.nx-yalda-pom{position:absolute;top:-14px;right:-22px;width:38px;height:38px;transform:rotate(12deg);
+  filter:drop-shadow(0 5px 10px rgba(160,15,35,.35));animation:nx-yalda-sway 4s ease-in-out infinite}
+@keyframes nx-yalda-sway{0%,100%{transform:rotate(12deg)}50%{transform:rotate(2deg) translateY(-1px)}}
+@media (prefers-reduced-motion:reduce){.nx-yalda-pom{animation:none}}
 `
 
 export function LoginPage() {
@@ -135,12 +145,15 @@ export function LoginPage() {
     // page with no name, logo or mention of Nexra. The branding set in Settings
     // is ours, so it isn't used here either — nor is the festival, which is ours.
     const [whiteLabel] = useState(isWhiteLabelLogin)
-    const [branding, setBranding] = useState<{ login_title: string; has_logo: boolean; festival?: FestivalInfo | null }>({
+    const [branding, setBranding] = useState<{ login_title: string; has_logo: boolean; festival?: FestivalInfo | null; yalda?: YaldaInfo | null }>({
         login_title: whiteLabel ? 'your panel' : 'Nexra Panel',
         has_logo: false,
         festival: whiteLabel ? null : cachedFestival(),
+        yalda: whiteLabel ? null : cachedYalda(),
     })
     const BLACK_FRIDAY = !whiteLabel && isFestivalLive(branding.festival)
+    // The festival's look wins if both are ever on at once.
+    const YALDA = !whiteLabel && !BLACK_FRIDAY && isYaldaLive(branding.yalda)
 
     useEffect(() => {
         if (whiteLabel) {
@@ -151,6 +164,7 @@ export function LoginPage() {
             .getBranding()
             .then((b) => {
                 setFestival(b.festival)
+                setYalda(b.yalda)
                 setBranding(b)
             })
             .catch(() => { })
@@ -201,7 +215,7 @@ export function LoginPage() {
     }
 
     return (
-        <div className={BLACK_FRIDAY ? 'nx-login-root nx-bf' : 'nx-login-root'}>
+        <div className={BLACK_FRIDAY ? 'nx-login-root nx-bf' : YALDA ? 'nx-login-root nx-yalda' : 'nx-login-root'}>
             <style>{styles}</style>
             {BLACK_FRIDAY && (
                 <>
@@ -227,6 +241,11 @@ export function LoginPage() {
                             <span className="nx-bf-logo-wrap">
                                 <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
                                 <DiscountSticker className="nx-bf-sticker" />
+                            </span>
+                        ) : YALDA ? (
+                            <span className="nx-yalda-logo">
+                                <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
+                                <Pomegranate className="nx-yalda-pom" />
                             </span>
                         ) : (
                             <img src={branding.has_logo ? getLogoUrl() : logo} alt={branding.login_title} />
