@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { loginSchema, LoginFormData } from '@/types'
@@ -59,6 +59,9 @@ const styles = `
 .nx-btn:hover{background:hsl(var(--primary) / .9);transform:translateY(-2px)}
 .nx-btn:active{transform:translateY(0)}
 .nx-btn:disabled{opacity:.55;cursor:default;transform:none}
+.nx-signup{margin-top:18px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:hsl(var(--muted-foreground))}
+.nx-signup a{font-weight:800;color:hsl(var(--brand-blue));text-decoration:none}
+.nx-signup a:hover{text-decoration:underline}
 .nx-foot{margin-top:24px;padding-top:16px;border-top:1px solid hsl(var(--border));display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:hsl(var(--muted-foreground))}
 @media (prefers-reduced-motion:reduce){.nx-dot{animation:none}.nx-aurora{animation:none}}
 
@@ -125,6 +128,8 @@ const styles = `
 .nx-bf .nx-btn:hover{background:#fff;box-shadow:0 16px 38px rgba(255,45,61,.28)}
 .nx-bf .nx-foot{border-top-color:rgba(255,255,255,.08);color:rgba(255,255,255,.4)}
 .nx-bf .nx-foot .nx-bf-off{color:var(--bf-red)}
+.nx-bf .nx-signup{color:rgba(255,255,255,.55)}
+.nx-bf .nx-signup a{color:#fff}
 @media (prefers-reduced-motion:reduce){.nx-bf-texture,.nx-bf-sticker,.nx-bf .nx-dot{animation:none}}
 `
 
@@ -274,6 +279,14 @@ export function LoginPage() {
                         {isSubmitting ? 'Signing in…' : 'Sign in'}
                     </button>
                 </form>
+
+                {/* Our own resellers' recruitment, so never on a white-label panel. */}
+                {!whiteLabel && (
+                    <div className="nx-signup" dir="rtl">
+                        <span>حساب ندارید؟</span>
+                        <Link to="/partner">همین الان ایجاد کنید ←</Link>
+                    </div>
+                )}
 
                 <div className="nx-foot">
                     <span>Status · Ready</span>

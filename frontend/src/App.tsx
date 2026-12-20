@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { Sidebar } from '@/components/Sidebar'
 import { LoginPage } from '@/pages/LoginPage'
+import { PartnerCalcPage } from '@/pages/PartnerCalcPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { BusinessPage } from '@/pages/BusinessPage'
@@ -36,6 +37,7 @@ function App() {
             <Routes>
                 {/* Public Routes */}
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/partner" element={<PartnerCalcPage />} />
 
                 {/* Protected Routes */}
                 <Route
