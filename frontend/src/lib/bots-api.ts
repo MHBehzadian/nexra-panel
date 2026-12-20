@@ -410,6 +410,7 @@ export interface TopupSettings {
     has_bulk_pin: boolean
     min_gb: number
     max_gb: number
+    free_bot_gb?: number
 }
 
 export interface TopupText {

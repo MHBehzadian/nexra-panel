@@ -1,7 +1,9 @@
 services:
   nexra-panel:
+    # Built by GitHub Actions on every push to main; the server only pulls it.
+    image: ghcr.io/mhbehzadian/nexra-panel:latest
+    # Fallback: `docker compose up -d --build` still builds it here.
     build: .
-    image: nexra-panel:latest
     container_name: nexra-panel
     restart: always
     volumes:

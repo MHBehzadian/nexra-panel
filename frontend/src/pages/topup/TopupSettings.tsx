@@ -15,6 +15,7 @@ export function TopupSettings({ api }: { api: BotAPI }) {
 function Editor({ api, d, onSaved }: { api: BotAPI; d: Settings; onSaved: (s: Settings) => void }) {
     const [price, setPrice] = useState(d.price_per_gb ? String(d.price_per_gb) : '')
     const [card, setCard] = useState(d.card_number)
+    const [freeBot, setFreeBot] = useState(d.free_bot_gb ? String(d.free_bot_gb) : '')
     const [joinOn, setJoinOn] = useState(d.force_join_enabled)
     const [channel, setChannel] = useState(d.force_join_channel)
     const [autoApprove, setAutoApprove] = useState(d.auto_approve_enabled)
@@ -24,6 +25,7 @@ function Editor({ api, d, onSaved }: { api: BotAPI; d: Settings; onSaved: (s: Se
     const body: Record<string, string | boolean> = {}
     if (price.trim() && Number(price.replace(/,/g, '')) !== d.price_per_gb) body.price_per_gb = price
     if (card !== d.card_number) body.card_number = card
+    if (d.free_bot_gb !== undefined && freeBot.trim() && Number(freeBot.replace(/,/g, '')) !== d.free_bot_gb) body.free_bot_gb = freeBot
     if (channel !== d.force_join_channel) body.force_join_channel = channel
     if (joinOn !== d.force_join_enabled) body.force_join_enabled = joinOn
     if (autoApprove !== d.auto_approve_enabled) body.auto_approve_enabled = autoApprove
@@ -44,6 +46,14 @@ function Editor({ api, d, onSaved }: { api: BotAPI; d: Settings; onSaved: (s: Se
                     <Field label="شماره کارت" hint="برای کارت به کارت، شارژ کیف پول و پرداخت فاکتورها نشان داده می‌شود.">
                         <Input dir="ltr" value={card} onChange={(e) => setCard(e.target.value)} />
                     </Field>
+                    {d.free_bot_gb !== undefined && (
+                        <Field
+                            label="ربات رایگان از چند گیگ شارژ اولیه"
+                            hint="در محاسبه‌گر سود همکاری (ربات و صفحه‌ی سایت) گفته می‌شود: با شارژ اولیه‌ی بالای این حجم، ربات فروش اختصاصی رایگان راه‌اندازی می‌شود و ماه اولش هم رایگان است."
+                        >
+                            <Input dir="ltr" inputMode="numeric" value={freeBot} onChange={(e) => setFreeBot(e.target.value)} />
+                        </Field>
+                    )}
                 </div>
                 <Switch
                     checked={autoApprove}
