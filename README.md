@@ -77,6 +77,18 @@ http://<your-server>:<PORT>/<URLPATH>/login
 ./update.sh --build    # same, but build here (if ghcr.io is unreachable)
 ```
 
+On a server that runs the panel from a separate deploy folder (e.g. `/opt/whale-panel`)
+together with the top-up bot, `scripts/nexra-update.sh` updates both: it pulls the
+panel image for its branch, fast-forwards the bot's checkout, backs up both data
+folders and images first, and puts the previous version back if one fails to start.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MHBehzadian/nexra-panel/main/scripts/nexra-update.sh -o /root/nexra-update.sh
+chmod +x /root/nexra-update.sh
+/root/nexra-update.sh --check   # see what would happen
+/root/nexra-update.sh           # update the panel, then the bot
+```
+
 > **HTTPS:** put Nexra Panel behind a reverse proxy (Nginx/Caddy) pointed at the panel port, or set `SSL_KEYFILE` / `SSL_CERTFILE` in `.env`.
 
 ---
