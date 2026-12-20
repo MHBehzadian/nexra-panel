@@ -10,6 +10,7 @@ import { DiscountSticker, OFF_TEXTURE } from '@/components/festival/DiscountStic
 import { cachedFestival, isFestivalLive, setFestival, type FestivalInfo } from '@/lib/festival'
 import { cachedYalda, isYaldaLive, setYalda, type YaldaInfo } from '@/lib/yalda'
 import { Pomegranate } from '@/components/yalda/Pomegranate'
+import { JUST_SIGNED_IN_KEY } from '@/components/yalda/YaldaGreeting'
 
 const styles = `
 .nx-login-root{
@@ -205,6 +206,10 @@ export function LoginPage() {
             const response = await authAPI.login(data.username, data.password)
             setToken(response.access_token)
             rememberLoginKind()
+            try {
+                // Lets the Yalda greeting (when it is on) open on the way in.
+                sessionStorage.setItem(JUST_SIGNED_IN_KEY, '1')
+            } catch { }
             const decoded = getDecodedToken()
             if (decoded?.role) {
                 navigate('/', { replace: true })

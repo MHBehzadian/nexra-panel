@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { useFestival } from '@/hooks/useFestival'
 import { applyTheme } from '@/hooks/useTheme'
 import { useYalda, useYaldaTabIcon } from '@/hooks/useYalda'
+import { YaldaGreeting } from '@/components/yalda/YaldaGreeting'
 import { isWhiteLabel } from '@/lib/auth'
 
 // The name in the browser tab and the mobile menu. index.html says Nexra Panel
@@ -160,7 +161,8 @@ function Layout({ children }: { children: React.ReactNode }) {
     // The festival dresses the whole panel (see .festival in globals.css), light
     // by default; this switches it on and off as it starts and ends.
     const { live: festivalLive } = useFestival()
-    useYaldaTabIcon(useYalda())
+    const yaldaLive = useYalda()
+    useYaldaTabIcon(yaldaLive)
     useEffect(() => {
         applyTheme()
     }, [festivalLive])
@@ -171,6 +173,8 @@ function Layout({ children }: { children: React.ReactNode }) {
         // as well, but puts a second scrollbar inside the layout and narrows
         // every card by its width.)
         <div className="nx-shell flex min-h-screen bg-background max-w-full overflow-x-hidden">
+            <YaldaGreeting live={yaldaLive} />
+
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
                 <div
