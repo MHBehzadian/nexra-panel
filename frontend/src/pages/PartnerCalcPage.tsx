@@ -418,7 +418,6 @@ export function PartnerCalcPage() {
             <>
                 {progress(3)}
                 <div className="pc-ask">این سرویس {fa(gb)} گیگی رو چند می‌فروشی؟</div>
-                <div className="pc-sub">پیشنهاد ما {fa(suggestedK)} هزار تومنه؛ هر قیمتی می‌خوای بذار.</div>
                 <Dial value={price / 1000} unit="هزار تومان" step={10} min={pMin} max={pMax} sliderMax={Math.min(pMax, 2000)}
                     onChange={setPriceK}>
                     {priceHint}
@@ -520,9 +519,9 @@ export function PartnerCalcPage() {
                         <Tune value={customers} unit="مشتری در روز" step={1} min={cMin} max={cMax} sliderMax={Math.min(cMax, 100)} onChange={setCustomers} />
                     )}
                     {editing === 'gb' && (
-                        <Tune value={gb} unit="گیگ" step={5} min={gMin} max={gMax} sliderMax={Math.min(gMax, 300)} onChange={setGbFresh}>
-                            <div className="pc-hint">قیمت فروش هم به پیشنهاد ما برگشت: <b>{fa(suggestedK)} هزار تومان</b></div>
-                        </Tune>
+                        // Their sale price stays as it is: only the service size changes here.
+                        <Tune value={gb} unit="گیگ" step={5} min={gMin} max={gMax} sliderMax={Math.min(gMax, 300)}
+                            onChange={(v) => { setPriceK(price / 1000); setGb(v) }} />
                     )}
                     {editing === 'price' && (
                         <Tune value={price / 1000} unit="هزار تومان" step={10} min={pMin} max={pMax} sliderMax={Math.min(pMax, 2000)} onChange={setPriceK}>
