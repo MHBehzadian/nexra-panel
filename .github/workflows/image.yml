@@ -1,13 +1,13 @@
 name: Panel image
 
 # Builds the panel's Docker image on GitHub, so the server only pulls it
-# (no npm / uv build there). Pushes to ghcr.io on main; pull requests only
-# check that the image still builds.
+# (no npm / uv build there). Every pushed branch gets its own tag, e.g.
+#   claude/relaxed-fermi-he37n0 -> ghcr.io/mhbehzadian/nexra-panel:claude-relaxed-fermi-he37n0
+# and main is also tagged latest.
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ['**']
   workflow_dispatch:
 
 concurrency:
