@@ -572,6 +572,23 @@ export function getLogoUrl(bust = false): string {
     return bust ? `${base}?t=${Date.now()}` : base
 }
 
+/** What the public partnership calculator works from, served by the top-up bot. */
+export interface PartnerCalcInfo {
+    enabled: boolean
+    price_per_gb?: number | null
+    free_bot_gb?: number | null
+    bot_username?: string | null
+    days?: number
+    limits?: { customers?: number[]; gb?: number[]; price_k?: number[] }
+}
+
+export const partnerAPI = {
+    getCalc: async (): Promise<PartnerCalcInfo> => {
+        const response = await api.get<ResponseModel<PartnerCalcInfo>>(`/topup-bot/calc`)
+        return response.data.data || { enabled: false }
+    },
+}
+
 export const settingsAPI = {
     getBranding: async (): Promise<BrandingInfo> => {
         const response = await api.get<ResponseModel<BrandingInfo>>(`/dashboard/branding`)

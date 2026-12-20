@@ -5,12 +5,17 @@ The bot serves a management API in the same shape as the sales bots'
 address once; from then on the page's calls are forwarded to it with the key
 the panel already shares with the bot (BOT_API_KEY), unless another one was
 given. The key never reaches the browser, and only the superadmin gets in.
+
+One exception, /topup-bot/calc, is public: the partnership calculator page
+linked from the login screen needs the price per GB and the bot's username,
+which the bot hands out to anyone who starts it anyway.
 """
 
 import json
 import os
 import re
 import threading
+import time
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -100,6 +105,49 @@ async def _probe(conn: dict) -> tuple[dict | None, str | None]:
     return body["data"], None
 
 
+# ------------------------------------------------------------------ public calculator
+
+CALC_TTL = 120  # seconds; a price change shows on the page within this
+CALC_RETRY = 15  # after a failure, so a bot that is down isn't asked on every visit
+_calc_cache: dict = {"at": 0.0, "ttl": 0, "data": None}
+
+
+def _forget_calc() -> None:
+    _calc_cache["data"] = None
+
+
+def _calc_view(d: dict) -> dict:
+    """Only what the page needs, whatever else the bot answers with."""
+    limits = d.get("limits") if isinstance(d.get("limits"), dict) else {}
+    return {
+        "enabled": bool(d.get("enabled")) and bool(d.get("bot_username")),
+        "price_per_gb": d.get("price_per_gb"),
+        "free_bot_gb": d.get("free_bot_gb"),
+        "bot_username": d.get("bot_username"),
+        "days": d.get("days") or 30,
+        "limits": {k: limits[k] for k in ("customers", "gb", "price_k") if isinstance(limits.get(k), list)},
+    }
+
+
+@router.get("/calc", description="Public: the numbers the partnership calculator page works from")
+async def public_calc():
+    now = time.monotonic()
+    if _calc_cache["data"] is not None and now - _calc_cache["at"] < _calc_cache["ttl"]:
+        return ResponseModel(success=True, message="ok", data=_calc_cache["data"])
+    data, ttl = {"enabled": False}, CALC_RETRY
+    conn = load_connection()
+    if conn.get("url"):
+        try:
+            res = await call(conn, "GET", "calc")
+            body = res.json()
+            if res.status_code == 200 and body.get("ok") and isinstance(body.get("data"), dict):
+                data, ttl = _calc_view(body["data"]), CALC_TTL
+        except (httpx.HTTPError, ValueError) as e:
+            logger.warning(f"Top-up bot calculator unreachable: {e!r}")
+    _calc_cache.update(at=now, ttl=ttl, data=data)
+    return ResponseModel(success=True, message="ok", data=data)
+
+
 @router.get("/connection", description="Where the top-up bot is, and whether it answers (superadmin)")
 async def get_connection(user: dict = Depends(get_current_admin)):
     if denied := _superadmin_only(user):
@@ -129,6 +177,7 @@ async def set_connection(body: dict, user: dict = Depends(get_current_admin)):
     url = _normalize_url(str(body.get("url") or ""))
     if not url:
         _save_connection({})
+        _forget_calc()
         return ResponseModel(success=True, message="Disconnected", data={"url": "", "connected": False})
     if not url.startswith(("http://", "https://")):
         return _fail(400, "Bot address must start with http:// or https://")
@@ -141,6 +190,7 @@ async def set_connection(body: dict, user: dict = Depends(get_current_admin)):
     if error:
         return _fail(400, error)
     _save_connection(conn)
+    _forget_calc()
     logger.info(f"Top-up bot connected: {url} (@{info.get('bot_username')})")
     return ResponseModel(
         success=True,
@@ -197,4 +247,6 @@ async def proxy(path: str, request: Request, user: dict = Depends(get_current_ad
         return _fail(502, "The bot rejected the panel's key; connect it again with the right key")
     if res.status_code >= 400 or not payload.get("ok"):
         return _fail(res.status_code if res.status_code >= 400 else 502, payload.get("error") or "Bot error")
+    if request.method == "PUT" and path == "settings":
+        _forget_calc()  # the price or the free-bot threshold may have changed
     return JSONResponse(status_code=200, content={"success": True, "message": "ok", "data": payload.get("data")})

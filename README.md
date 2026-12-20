@@ -54,8 +54,13 @@ Nexra Panel is a self-hosted dashboard for managing the **admins** of your VPN p
 git clone https://github.com/MHBehzadian/nexra-panel.git
 cd nexra-panel
 cp .env.example .env        # set ADMIN_USERNAME / ADMIN_PASSWORD / JWT_SECRET_KEY / PORT
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+The image is built by GitHub Actions on every push to `main` and published as
+`ghcr.io/mhbehzadian/nexra-panel:latest`, so the server only downloads it — no
+npm or Python build there. To build on the server instead, use
+`docker compose up -d --build`.
 
 Then open:
 
@@ -64,6 +69,13 @@ http://<your-server>:<PORT>/<URLPATH>/login
 ```
 
 (default `URLPATH` is `dashboard`).
+
+**Update:**
+
+```bash
+./update.sh            # git pull + pull the new image + restart
+./update.sh --build    # same, but build here (if ghcr.io is unreachable)
+```
 
 > **HTTPS:** put Nexra Panel behind a reverse proxy (Nginx/Caddy) pointed at the panel port, or set `SSL_KEYFILE` / `SSL_CERTFILE` in `.env`.
 
