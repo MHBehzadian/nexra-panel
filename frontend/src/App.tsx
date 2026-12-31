@@ -19,6 +19,7 @@ import { useFestival } from '@/hooks/useFestival'
 import { applyTheme } from '@/hooks/useTheme'
 import { useYalda, useYaldaTabIcon } from '@/hooks/useYalda'
 import { YaldaGreeting } from '@/components/yalda/YaldaGreeting'
+import { ImportantNotice } from '@/components/notice/ImportantNotice'
 import { isWhiteLabel } from '@/lib/auth'
 
 // The name in the browser tab and the mobile menu. index.html says Nexra Panel
@@ -176,6 +177,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         // every card by its width.)
         <div className="nx-shell flex min-h-screen bg-background max-w-full overflow-x-hidden">
             <YaldaGreeting live={yaldaLive} />
+            <ImportantNotice hold={yaldaLive} />
 
             {/* Mobile Sidebar Overlay */}
             {sidebarOpen && (
