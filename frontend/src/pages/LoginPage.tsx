@@ -11,6 +11,7 @@ import { cachedFestival, isFestivalLive, setFestival, type FestivalInfo } from '
 import { cachedYalda, isYaldaLive, setYalda, type YaldaInfo } from '@/lib/yalda'
 import { Pomegranate } from '@/components/yalda/Pomegranate'
 import { JUST_SIGNED_IN_KEY } from '@/components/yalda/YaldaGreeting'
+import { isSnowSeason, Snowfall, SnowCap, snowStyles } from '@/components/winter/Snow'
 
 const styles = `
 .nx-login-root{
@@ -163,6 +164,8 @@ export function LoginPage() {
     const BLACK_FRIDAY = !whiteLabel && isFestivalLive(branding.festival)
     // The festival's look wins if both are ever on at once.
     const YALDA = !whiteLabel && !BLACK_FRIDAY && isYaldaLive(branding.yalda)
+    // A gentle snowfall and some snow on the card, December to February.
+    const SNOW = !BLACK_FRIDAY && isSnowSeason()
 
     useEffect(() => {
         if (whiteLabel) {
@@ -230,6 +233,8 @@ export function LoginPage() {
     return (
         <div className={BLACK_FRIDAY ? 'nx-login-root nx-bf' : YALDA ? 'nx-login-root nx-yalda' : 'nx-login-root'}>
             <style>{styles}</style>
+            {SNOW && <style>{snowStyles}</style>}
+            {SNOW && <Snowfall />}
             {BLACK_FRIDAY && (
                 <>
                     <div className="nx-bf-texture" aria-hidden="true" />
@@ -239,6 +244,8 @@ export function LoginPage() {
             <div className="nx-aurora nx-aurora-1" aria-hidden="true" />
             <div className="nx-aurora nx-aurora-2" aria-hidden="true" />
             <div className="nx-aurora nx-aurora-3" aria-hidden="true" />
+            <div className="nx-card-wrap">
+            {SNOW && <SnowCap />}
             <main className="nx-card">
                 {BLACK_FRIDAY ? (
                     <div className="nx-brand">
@@ -320,6 +327,7 @@ export function LoginPage() {
                     {whiteLabel ? null : BLACK_FRIDAY ? <span>Nexra · <span className="nx-bf-off">Black Friday</span></span> : <span>Nexra</span>}
                 </div>
             </main>
+            </div>
         </div>
     )
 }
