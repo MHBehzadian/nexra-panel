@@ -119,7 +119,7 @@ export function ImportantNotice({ hold }: { hold?: boolean }) {
                     <div className="w-full flex-1 text-right sm:w-auto" dir="rtl">
                         <h2 className="text-2xl font-black leading-tight text-amber-300 sm:text-3xl">همکار گرامی</h2>
                         <p className="nx-notice-text mt-3 text-[15px] leading-7 text-white/90 sm:leading-8">
-                            با نزدیک شدن به روزهای حساس سال، اگر اختلال یا قطعی پیش بیاید، مهم‌ترین راه ارتباطی ما
+                            با نزدیک شدن به روزهای حساس سال، در صورت اختلال یا قطعی احتمالی، مهم‌ترین راه ارتباطی ما
                             با شما <b className="text-white">همین پنل</b> خواهد بود و بخش پشتیبانی و چت آنلاین آن
                             به‌صورت خودکار فعال می‌شود.
                         </p>
