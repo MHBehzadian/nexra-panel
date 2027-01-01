@@ -1,13 +1,27 @@
 # نصب چت روی سرور
 
-سرور: اوبونتو یا دبیان، با دسترسی root. داکر و دیتابیس لازم نیست و موقع نصب چیزی دانلود نمی‌شود.
+سرور: اوبونتو یا دبیان، با دسترسی root. داکر و دیتابیس لازم نیست.
 
 ## ۱. قبل از نصب
 
 - یک دامنه یا زیردامنه (مثلا `chat.example.com`) بسازید و رکورد A آن را روی IP سرور بگذارید. اگر از کلودفلر می‌گذرد، ابر آن خاکستری (DNS only) باشد.
 - پورت‌های 80 و 443 سرور باز و آزاد باشند. پورت 80 برای گرفتن و تمدید گواهی لازم است. اگر 443 پر است، موقع نصب پورت دیگری (مثلا 8443) بدهید.
 
-## ۲. فرستادن فایل از لپ‌تاپ به سرور
+## ۲. نصب مستقیم از گیت‌هاب
+
+روی سرور:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MHBehzadian/nexra-panel/claude/awesome-edison-nyt2ij/chat/install.sh -o /root/nexra-chat-install.sh
+```
+
+```bash
+bash /root/nexra-chat-install.sh
+```
+
+سوال‌ها و بقیه‌ی کار در بخش ۳ آمده است. برای به‌روزرسانی همین دو دستور را دوباره بزنید.
+
+### اگر سرور به گیت‌هاب نمی‌رسد: با فایل
 
 در لپ‌تاپ، ترمینال (ویندوز: PowerShell) را در پوشه‌ی دانلودها باز کنید و به‌جای `SERVER_IP` آدرس سرور را بگذارید:
 
@@ -19,7 +33,7 @@ scp nexra-chat.tar.gz root@SERVER_IP:/root/
 ssh root@SERVER_IP
 ```
 
-## ۳. نصب (روی سرور)
+و روی سرور:
 
 ```bash
 tar -xzf /root/nexra-chat.tar.gz -C /root
@@ -28,6 +42,8 @@ tar -xzf /root/nexra-chat.tar.gz -C /root
 ```bash
 bash /root/nexra-chat/install.sh
 ```
+
+## ۳. سوال‌های نصب
 
 سه سوال می‌پرسد:
 
@@ -71,6 +87,6 @@ journalctl -u nexra-chat -n 50 --no-pager
 cd /var/lib/nexra-chat && runuser -u nexra-chat -- nexra-chat owner USERNAME --dir /var/lib/nexra-chat
 ```
 
-به‌روزرسانی: فایل تازه را مثل بخش ۲ و ۳ بفرستید و `install.sh` را دوباره اجرا کنید؛ پیام‌ها و کاربران می‌مانند.
+به‌روزرسانی: بخش ۲ را دوباره انجام دهید؛ پیام‌ها و کاربران می‌مانند.
 
 پیام‌ها و فایل‌ها در `/var/lib/nexra-chat` هستند. هر شب پشتیبان گرفته می‌شود و سه تای آخر در پوشه‌ی `backups` همان‌جا می‌ماند. پیام‌ها روی دیسک رمزنگاری نمی‌شوند.

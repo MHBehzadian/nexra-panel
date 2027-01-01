@@ -40,13 +40,14 @@ if [ -f "$LOCAL" ] && [ -f "$LOCAL.sha256" ]; then
 fi
 for RELEASE in $RELEASES; do
     URL="https://github.com/$REPO/releases/download/$RELEASE/nexra-chat-linux-$ARCH"
+    curl -fsIL --retry 3 -o /dev/null "$URL" 2>/dev/null || continue # no such release
     say "Downloading nexra-chat ($RELEASE, $ARCH)"
     if curl -fL --retry 3 -o "$TMP/nexra-chat" "$URL" && curl -fsL --retry 3 -o "$TMP/sha256" "$URL.sha256"; then
         FOUND=1
         break
     fi
 done
-[ -n "$FOUND" ] || die "no release could be downloaded"
+[ -n "$FOUND" ] || die "no release could be downloaded; is github.com reachable from this server?"
 (cd "$TMP" && echo "$(cut -d' ' -f1 sha256)  nexra-chat" | sha256sum -c --quiet) || die "checksum mismatch"
 install -m 0755 "$TMP/nexra-chat" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
