@@ -29,6 +29,9 @@ class Setting(BaseSettings):
     # Local time the analytics page counts hours and days in, as minutes
     # ahead of UTC (210 = Tehran).
     ANALYTICS_UTC_OFFSET_MINUTES: int = 210
+    # Shared with the Nexra edge (edge/) on the server inside Iran, which
+    # fetches accounts and pages with it; unset = those endpoints don't exist.
+    EDGE_SYNC_SECRET: str = ""
 
     class Config:
         env_file = os.path.join(os.path.dirname(__file__), "..", "..", ".env")

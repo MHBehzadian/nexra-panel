@@ -11,6 +11,7 @@ import { cachedFestival, isFestivalLive, setFestival, type FestivalInfo } from '
 import { cachedYalda, isYaldaLive, setYalda, type YaldaInfo } from '@/lib/yalda'
 import { Pomegranate } from '@/components/yalda/Pomegranate'
 import { JUST_SIGNED_IN_KEY } from '@/components/yalda/YaldaGreeting'
+import { getEdgeStatus } from '@/lib/edge'
 
 const styles = `
 .nx-login-root{
@@ -217,7 +218,9 @@ export function LoginPage() {
             } catch { }
             const decoded = getDecodedToken()
             if (decoded?.role) {
-                navigate('/', { replace: true })
+                // Behind the edge, admins choose between the chat and the panel.
+                const edge = await getEdgeStatus(true)
+                navigate(edge?.me?.can_chat ? '/hub' : '/', { replace: true })
             } else {
                 setServerError('نقش کاربر مشخص نشد')
             }

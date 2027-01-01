@@ -16,11 +16,13 @@ import {
     Bot,
     Lock,
     Wallet,
+    MessageCircle,
 } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { logout, getUserRole, isWhiteLabel } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
+import { getEdgeStatus } from '@/lib/edge'
 
 const TOPUP_BOT_URL = 'https://t.me/nexrapanelsbot'
 const SUPPORT_URL = 'https://t.me/aria1060'
@@ -129,6 +131,14 @@ export function Sidebar({ onItemClick }: SidebarProps) {
     // open our bot and our support account, and Bot is a product we sell.
     const whiteLabel = isWhiteLabel()
     const botLocked = useBotLocked(whiteLabel ? null : userRole)
+    const [chat, setChat] = useState<{ unread: number } | null>(null)
+    useEffect(() => {
+        let live = true
+        getEdgeStatus().then((s) => live && s?.me?.can_chat && setChat({ unread: s.unread || 0 }))
+        return () => {
+            live = false
+        }
+    }, [])
 
     const filteredItems = navigationItems.filter(item =>
         userRole && item.roles.includes(userRole) && !(whiteLabel && item.href === '/bots')
@@ -167,6 +177,25 @@ export function Sidebar({ onItemClick }: SidebarProps) {
             </nav>
 
             <div className="border-t p-4 space-y-2">
+                {/* Only behind the edge on the server inside Iran. */}
+                {chat && (
+                    <Button
+                        variant="ghost"
+                        className="w-full justify-start gap-3 font-bold"
+                        onClick={() => {
+                            navigate('/chat')
+                            onItemClick?.()
+                        }}
+                    >
+                        <MessageCircle className="h-4 w-4" />
+                        <span>{userRole === 'superadmin' ? 'پیام‌های همکاران' : 'چت با پشتیبانی'}</span>
+                        {chat.unread > 0 && (
+                            <span className="mr-auto min-w-[20px] rounded-full bg-[hsl(var(--brand-blue))] px-1.5 text-center text-[11px] font-black leading-5 text-white">
+                                {chat.unread.toLocaleString('fa-IR')}
+                            </span>
+                        )}
+                    </Button>
+                )}
                 <ThemeToggleButton />
 
                 {!whiteLabel && (<>

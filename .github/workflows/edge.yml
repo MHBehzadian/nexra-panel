@@ -1,0 +1,44 @@
+name: Edge binary
+
+# Builds the Nexra edge (edge/) and publishes it as a release per branch,
+# "edge-<branch>", which edge/install.sh downloads on the server inside Iran.
+on:
+  push:
+    branches: ['**']
+    paths: ['edge/**', '.github/workflows/edge.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: edge-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: edge/go.mod
+          cache-dependency-path: edge/go.sum
+      - name: Build
+        working-directory: edge
+        run: |
+          go vet ./...
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o ../dist/nexra-edge-linux-$arch .
+            (cd ../dist && sha256sum nexra-edge-linux-$arch > nexra-edge-linux-$arch.sha256)
+          done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="edge-${GITHUB_REF_NAME//\//-}"
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+              --title "Nexra edge ($GITHUB_REF_NAME)" --notes "Built from $GITHUB_REF_NAME; see edge/install.sh."
+          gh release upload "$tag" dist/* --clobber
+          gh release edit "$tag" --notes "Built from $GITHUB_REF_NAME at $GITHUB_SHA; see edge/install.sh."

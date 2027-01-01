@@ -20,6 +20,9 @@ import { applyTheme } from '@/hooks/useTheme'
 import { useYalda, useYaldaTabIcon } from '@/hooks/useYalda'
 import { YaldaGreeting } from '@/components/yalda/YaldaGreeting'
 import { ImportantNotice } from '@/components/notice/ImportantNotice'
+import HubPage from '@/pages/HubPage'
+import ChatPage from '@/pages/ChatPage'
+import { EdgeGate } from '@/components/EdgeGate'
 import { isWhiteLabel } from '@/lib/auth'
 
 // The name in the browser tab and the mobile menu. index.html says Nexra Panel
@@ -47,9 +50,30 @@ function App() {
                     path="/"
                     element={
                         <ProtectedRoute>
-                            <Layout>
-                                <DashboardPage />
-                            </Layout>
+                            <EdgeGate>
+                                <Layout>
+                                    <DashboardPage />
+                                </Layout>
+                            </EdgeGate>
+                        </ProtectedRoute>
+                    }
+                />
+
+                {/* Only behind the edge on the server inside Iran: chat or panel,
+                    and the chat itself. Each leads home when there is no edge. */}
+                <Route
+                    path="/hub"
+                    element={
+                        <ProtectedRoute>
+                            <HubPage />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/chat"
+                    element={
+                        <ProtectedRoute>
+                            <ChatPage />
                         </ProtectedRoute>
                     }
                 />
