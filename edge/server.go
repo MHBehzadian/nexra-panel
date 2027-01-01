@@ -71,47 +71,45 @@ func (s *Server) routes() http.Handler {
 
 // ------------------------------------------------------------------ panel
 
-// panel passes a request on to the panel abroad, or, while it can't be
-// reached, serves the panel's pages from the copy kept here so the sign-in
-// page and the chat still open.
+// panel: the panel's pages (the sign-in page, the chat, every screen) always
+// come from the copy kept here, so they open at once from inside Iran and
+// keep opening when the connection abroad is cut; only the panel's data
+// (its API) goes abroad, through the tunnel, and only while it answers.
 func (s *Server) panel(w http.ResponseWriter, r *http.Request) {
+	p := "/" + s.cfg.URLPath
+	page := (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+		(r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/"))
+	if page && s.bundle.has() {
+		rel := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, p), "/")
+		root := s.bundle.root()
+		if rel != "" {
+			clean := path.Clean("/" + rel)
+			file := filepath.Join(root, filepath.FromSlash(clean))
+			if st, err := os.Stat(file); err == nil && !st.IsDir() {
+				if strings.HasPrefix(clean, "/assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+				}
+				http.ServeFile(w, r, file)
+				return
+			}
+		}
+		// A screen of the panel (the browser asks for a page): the app itself,
+		// which then loads its data. Anything else is a data request.
+		if rel == "" || strings.Contains(r.Header.Get("Accept"), "text/html") {
+			w.Header().Set("Cache-Control", "no-store")
+			http.ServeFile(w, r, filepath.Join(root, "index.html"))
+			return
+		}
+	}
 	if s.up.Up() || !s.bundle.has() {
 		s.up.proxy.ServeHTTP(w, r)
 		return
 	}
-	p := "/" + s.cfg.URLPath
 	if r.URL.Path == "/" {
 		http.Redirect(w, r, p+"/", http.StatusFound)
 		return
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		fail(w, http.StatusServiceUnavailable, "The panel can't be reached right now. Use the chat.")
-		return
-	}
-	if r.URL.Path != p && !strings.HasPrefix(r.URL.Path, p+"/") {
-		fail(w, http.StatusServiceUnavailable, "The panel can't be reached right now.")
-		return
-	}
-	rel := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, p), "/")
-	root := s.bundle.root()
-	if rel != "" {
-		clean := path.Clean("/" + rel)
-		file := filepath.Join(root, filepath.FromSlash(clean))
-		if st, err := os.Stat(file); err == nil && !st.IsDir() {
-			if strings.HasPrefix(clean, "/assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
-			}
-			http.ServeFile(w, r, file)
-			return
-		}
-		// An API call (no page to show for it) while the panel is away.
-		if !strings.Contains(r.Header.Get("Accept"), "text/html") {
-			fail(w, http.StatusServiceUnavailable, "The panel can't be reached right now. Use the chat.")
-			return
-		}
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFile(w, r, filepath.Join(root, "index.html"))
+	fail(w, http.StatusServiceUnavailable, "The panel can't be reached right now. Use the chat.")
 }
 
 // login signs in through the panel when it can be reached, and against the
