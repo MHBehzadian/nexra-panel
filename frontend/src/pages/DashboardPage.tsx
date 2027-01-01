@@ -409,9 +409,12 @@ export function DashboardPage() {
         }
     }
 
-    const fetchDashboardData = async () => {
+    // quiet: reload behind what is on screen, without the full-page spinner
+    // (which would unmount an open dialog and lose what it shows).
+    const fetchDashboardData = async (opts?: { quiet?: boolean }) => {
+        const quiet = opts?.quiet === true
         try {
-            setLoading(true)
+            if (!quiet) setLoading(true)
             const data = await dashboardAPI.getDashboardData()
 
             // Fetch system info if user is superadmin
@@ -430,7 +433,7 @@ export function DashboardPage() {
             console.error('Failed to fetch dashboard data:', err)
             setError(err?.message || 'Failed to fetch dashboard data')
         } finally {
-            setLoading(false)
+            if (!quiet) setLoading(false)
         }
     }
 
@@ -1309,6 +1312,8 @@ export function DashboardPage() {
                 existingUsernames={(dashboardData?.users || []).map((u) => u.username)}
                 supportsNote={dashboardData?.panel_type === 'marzban'}
                 supportsOnHold={dashboardData?.panel_type === 'marzban'}
+                strictUsername={dashboardData?.panel_type === 'marzban'}
+                onRefresh={() => fetchDashboardData({ quiet: true })}
             />
 
             {/* Delete Confirmation Dialog */}

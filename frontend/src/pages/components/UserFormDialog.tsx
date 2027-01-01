@@ -28,6 +28,32 @@ interface UserFormDialogProps {
     // Whether users can wait for their first connection to start their days
     // (Marzban's "on hold").
     supportsOnHold?: boolean
+    // Marzban's rules for usernames apply (checked here as the admin types).
+    strictUsername?: boolean
+    // Reloads the user list, e.g. after a request whose answer never came.
+    onRefresh?: () => void
+}
+
+// Marzban's own rule: 3 to 32 characters of English letters, digits and
+// _ - . @, and the name must open with 3 letters, digits or _ (so "mr.x" or
+// "ab-cd" are refused). Anything else comes back as a bare 422, which the
+// admin saw only as "failed", so say what is wrong while they type.
+export function usernameProblem(name: string): string | null {
+    if (!name) return null
+    if (/\s/.test(name)) return 'فاصله در نام کاربری مجاز نیست'
+    if (/[^A-Za-z0-9_.@-]/.test(name)) return 'فقط حروف انگلیسی، عدد و علامت‌های _ - . @ مجاز است'
+    if (name.length < 3) return 'نام کاربری حداقل ۳ کاراکتر است'
+    if (name.length > 32) return 'نام کاربری حداکثر ۳۲ کاراکتر است'
+    if (!/^[A-Za-z0-9_]{3}/.test(name)) return 'سه کاراکتر اول باید حرف انگلیسی، عدد یا _ باشد (مثلاً mrmosavi یا mr_mosavi)'
+    return null
+}
+
+// How long to wait for the panel: a create talks to Marzban up to four
+// times (15 s each at worst), so this is well past any real answer.
+const SAVE_TIMEOUT_MS = 45000
+
+function noAnswer(error: any): boolean {
+    return !error?.response && ['ECONNABORTED', 'ETIMEDOUT', 'ERR_NETWORK'].includes(error?.code)
 }
 
 // Random username: 5 to 7 English digits, avoiding names already in use.
@@ -52,7 +78,7 @@ function generateRandomUsername(taken: Set<string>): string {
     return name
 }
 
-export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsernames = [], supportsNote = false, supportsOnHold = false }: UserFormDialogProps): JSX.Element {
+export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsernames = [], supportsNote = false, supportsOnHold = false, strictUsername = false, onRefresh }: UserFormDialogProps): JSX.Element {
     const [serverError, setServerError] = useState<string | null>(null)
     // Expiry as it stands on the server, kept so an edit that doesn't touch the
     // days field re-sends the exact same timestamp instead of a rounded date.
@@ -112,8 +138,19 @@ export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsern
         setValue('email', generateRandomUsername(taken), { shouldValidate: true })
     }
 
+    const email = watch('email') ?? ''
+    const nameProblem = !user && strictUsername ? usernameProblem(email.trim()) : null
+
     const onSubmit = async (data: UserFormData) => {
         setServerError(null)
+        data.email = data.email.trim()
+        if (!user && strictUsername) {
+            const problem = usernameProblem(data.email)
+            if (problem) {
+                setError('email', { message: problem })
+                return
+            }
+        }
 
         // On hold needs a number of days to start counting at first connection.
         const onHold = supportsOnHold && !!data.onHold
@@ -172,7 +209,8 @@ export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsern
                     user.flow || '',
                     user.id?.toString(),
                     noteForSubmit,
-                    onHoldDays
+                    onHoldDays,
+                    SAVE_TIMEOUT_MS
                 )
             } else {
                 // Create
@@ -181,13 +219,27 @@ export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsern
                     data.totalGb,
                     onHold ? null : expiryForSubmit,
                     noteForSubmit,
-                    onHoldDays
+                    onHoldDays,
+                    SAVE_TIMEOUT_MS
                 )
             }
 
             onSuccess()
         } catch (error: any) {
             console.error('Form submission error:', error)
+            if (noAnswer(error)) {
+                // The request may have reached the panel and done its work
+                // with only the answer lost on the way back, so reload the
+                // list and let the admin look before trying again (a second
+                // try can't make a duplicate: the panel refuses the name).
+                onRefresh?.()
+                setServerError(
+                    user
+                        ? 'جوابی از پنل نرسید (اینترنت شما یا مسیر تا پنل قطع شد). ممکن است تغییر ذخیره شده باشد؛ لیست کاربران را نگاه کنید و اگر اعمال نشده بود، دوباره ذخیره کنید.'
+                        : 'جوابی از پنل نرسید (اینترنت شما یا مسیر تا پنل قطع شد). ممکن است کاربر ساخته شده باشد؛ لیست کاربران را نگاه کنید و اگر نبود، دوباره «ایجاد کاربر» را بزنید.'
+                )
+                return
+            }
             setServerError(error?.message || 'Operation failed')
         }
     }
@@ -235,8 +287,8 @@ export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsern
                                 </Button>
                             )}
                         </div>
-                        {errors.email && (
-                            <p className="text-sm text-destructive">{errors.email.message}</p>
+                        {(nameProblem || errors.email) && (
+                            <p className="text-sm text-destructive" dir="rtl">{nameProblem || errors.email?.message}</p>
                         )}
                     </div>
 
@@ -318,7 +370,7 @@ export function UserFormDialog({ isOpen, onClose, onSuccess, user, existingUsern
                     <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSubmit(onSubmit)} disabled={isSubmitting}>
+                    <Button onClick={handleSubmit(onSubmit)} disabled={isSubmitting || !!nameProblem}>
                         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         {isSubmitting ? 'Saving...' : user ? 'Update User' : 'Create User'}
                     </Button>

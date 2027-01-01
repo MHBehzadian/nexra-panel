@@ -381,7 +381,9 @@ export const userAPI = {
         note?: string,
         // A number puts the user on hold for that many days, counted from
         // its first connection.
-        onHoldDays?: number | null
+        onHoldDays?: number | null,
+        // Give up after this many ms (none by default).
+        timeout?: number
     ): Promise<ClientsOutput> => {
         const submitData = {
             email,
@@ -395,7 +397,7 @@ export const userAPI = {
             ...(onHoldDays ? { on_hold: true, on_hold_days: onHoldDays, expiry_time: 0 } : {}),
         }
 
-        const response = await api.post<ResponseModel<ClientsOutput>>(`/admin/user`, submitData)
+        const response = await api.post<ResponseModel<ClientsOutput>>(`/admin/user`, submitData, { timeout })
 
         if (!response.data.success) {
             throw new Error(response.data.message || 'Failed to create user')
@@ -416,7 +418,8 @@ export const userAPI = {
         // Left out, the note stays as it is on the panel; '' clears it.
         note?: string,
         // As in createUser. Left out, an on-hold user becomes active.
-        onHoldDays?: number | null
+        onHoldDays?: number | null,
+        timeout?: number
     ): Promise<ClientsOutput> => {
         // Sanitize sub_id to remove leading and trailing slashes to prevent double slashes in subscription URL
         const sanitizedSubId = subId?.replace(/^\/+|\/+$/g, '') || '';
@@ -436,7 +439,8 @@ export const userAPI = {
 
         const response = await api.put<ResponseModel<ClientsOutput>>(
             `/admin/user/${identifier}`,
-            submitData
+            submitData,
+            { timeout }
         )
 
         if (!response.data.success) {
