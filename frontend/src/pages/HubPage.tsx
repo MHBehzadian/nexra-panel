@@ -3,7 +3,6 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ImageIcon, LogOut, Mic, ShieldCheck, WifiOff } from 'lucide-react'
 import { getEdgeStatus, type EdgeStatus } from '@/lib/edge'
 import { logout } from '@/lib/auth'
-import logo from '@/assets/nexra-wordmark.png'
 
 const styles = `
 .nx-hub{position:relative;min-height:100vh;overflow:hidden;background:hsl(var(--background));color:hsl(var(--foreground));
@@ -16,6 +15,16 @@ const styles = `
 @keyframes nx-hub-d1{to{transform:translate3d(8vw,6vh,0) scale(1.12)}}
 @keyframes nx-hub-d2{to{transform:translate3d(-7vw,-5vh,0) scale(.94)}}
 
+.nx-hub-avatar{position:relative;display:grid;place-items:center;width:76px;height:76px;border-radius:26px;color:#fff;
+  font-size:32px;font-weight:900;letter-spacing:-.02em;
+  background:radial-gradient(circle at 30% 25%, rgba(255,255,255,.35), transparent 55%),
+             linear-gradient(145deg, hsl(var(--brand-blue)), hsl(230 70% 45%));
+  box-shadow:0 14px 34px hsl(var(--brand-blue) / .35), inset 0 1px 0 rgba(255,255,255,.35)}
+.nx-hub-avatar::before{content:"";position:absolute;inset:-7px;border-radius:32px;border:1.5px solid hsl(var(--brand-blue) / .22)}
+.nx-hub-avatar::after{content:"";position:absolute;inset:-7px;border-radius:32px;border:1.5px solid hsl(var(--brand-blue) / .5);
+  animation:nx-hub-halo 3s ease-out infinite}
+@keyframes nx-hub-halo{0%{opacity:.7;transform:scale(.92)}100%{opacity:0;transform:scale(1.18)}}
+@media (min-width:640px){.nx-hub-avatar{width:88px;height:88px;font-size:38px;border-radius:30px}}
 .nx-hub-rise{animation:nx-hub-rise .55s cubic-bezier(.2,.8,.2,1) both}
 @keyframes nx-hub-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 
@@ -52,9 +61,17 @@ const styles = `
 .nx-hub-card:not(:disabled):hover .nx-hub-go{transform:translateX(-4px)}
 
 @media (prefers-reduced-motion:reduce){
-  .nx-hub-aurora,.nx-hub-rise,.nx-hub-bubble,.nx-hub-dot,.nx-hub-pulse::after{animation:none}
+  .nx-hub-aurora,.nx-hub-rise,.nx-hub-bubble,.nx-hub-dot,.nx-hub-pulse::after,.nx-hub-avatar::after{animation:none}
 }
 `
+
+function greeting(): string {
+    const h = new Date().getHours()
+    if (h >= 5 && h < 12) return 'صبح بخیر'
+    if (h >= 12 && h < 16) return 'ظهر بخیر'
+    if (h >= 16 && h < 20) return 'عصر بخیر'
+    return 'شب بخیر'
+}
 
 /** Two chat bubbles, one typing. */
 function ChatArt() {
@@ -129,9 +146,11 @@ export default function HubPage() {
 
             <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[760px] flex-col px-5 pb-8 pt-8 sm:pt-16">
                 <header className="nx-hub-rise flex flex-col items-center text-center">
-                    <img src={logo} alt="Nexra" className="h-7 w-auto sm:h-10" />
+                    <div className="nx-hub-avatar" aria-hidden="true">
+                        <span>{status.me.username.slice(0, 1).toUpperCase()}</span>
+                    </div>
                     <h1 className="mt-5 text-[24px] font-black leading-tight sm:text-[32px]">
-                        سلام، <span dir="ltr">{status.me.username}</span>
+                        {greeting()}، <span dir="ltr">{status.me.username}</span>
                     </h1>
                     <p className="mt-2 text-[15px] text-muted-foreground">از کجا شروع کنیم؟</p>
                     <span
