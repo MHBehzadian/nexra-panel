@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ImageIcon, LogOut, Mic, ShieldCheck, WifiOff } from 'lucide-react'
+import { ArrowLeft, LogOut, ShieldCheck, WifiOff } from 'lucide-react'
 import { getEdgeStatus, type EdgeStatus } from '@/lib/edge'
 import { logout } from '@/lib/auth'
 
@@ -47,12 +47,40 @@ const styles = `
 .nx-hub-panel:disabled{cursor:not-allowed}
 .nx-hub-panel:disabled .nx-hub-art{filter:grayscale(1);opacity:.45}
 
-.nx-hub-bubble{animation:nx-hub-float 4.5s ease-in-out infinite}
-.nx-hub-bubble.b2{animation-delay:-2.2s}
-@keyframes nx-hub-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
-.nx-hub-dot{animation:nx-hub-blink 1.4s ease-in-out infinite}
-.nx-hub-dot:nth-child(2){animation-delay:.2s}.nx-hub-dot:nth-child(3){animation-delay:.4s}
-@keyframes nx-hub-blink{0%,100%{opacity:.35}50%{opacity:1}}
+/* The art: SVG parts move around their own centre. */
+.nx-hub-art *{transform-box:fill-box}
+/* Chat: the first bubble writes its lines, the second one types. */
+.nx-hub-b1{transform-origin:10% 100%;animation:nx-hub-pop .6s cubic-bezier(.3,1.6,.5,1) .2s both, nx-hub-float 5s ease-in-out .8s infinite}
+.nx-hub-b2{transform-origin:90% 100%;animation:nx-hub-pop .6s cubic-bezier(.3,1.6,.5,1) .55s both, nx-hub-float 5s ease-in-out -1.7s infinite}
+@keyframes nx-hub-pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+@keyframes nx-hub-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(-1.5deg)}}
+.nx-hub-line{transform-origin:100% 50%;animation:nx-hub-write 4.2s ease-in-out infinite}
+.nx-hub-line.l2{animation-delay:.35s}
+@keyframes nx-hub-write{0%,8%{transform:scaleX(0)}30%,82%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}
+.nx-hub-dot{transform-origin:50% 50%;animation:nx-hub-hop 1.2s ease-in-out infinite}
+.nx-hub-dot.d2{animation-delay:.15s}.nx-hub-dot.d3{animation-delay:.3s}
+@keyframes nx-hub-hop{0%,60%,100%{transform:translateY(0);opacity:.55}30%{transform:translateY(-6px);opacity:1}}
+.nx-hub-ping{transform-origin:50% 50%;animation:nx-hub-ping 4.2s ease-out infinite}
+@keyframes nx-hub-ping{0%,55%{transform:scale(0);opacity:0}62%{transform:scale(1.15);opacity:1}70%,88%{transform:scale(1);opacity:1}100%{transform:scale(0);opacity:0}}
+
+/* Panel: the chart draws itself, the last point pulses, the tiles fill. */
+.nx-hub-chart{stroke-dasharray:150;animation:nx-hub-draw 4.5s ease-in-out infinite}
+@keyframes nx-hub-draw{0%{stroke-dashoffset:150}45%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:-150}}
+.nx-hub-area{animation:nx-hub-area 4.5s ease-in-out infinite}
+@keyframes nx-hub-area{0%,20%{opacity:0}50%,80%{opacity:1}100%{opacity:0}}
+.nx-hub-point{transform-origin:50% 50%;animation:nx-hub-point 4.5s ease-in-out infinite}
+@keyframes nx-hub-point{0%,40%{transform:scale(0)}50%{transform:scale(1.3)}56%,85%{transform:scale(1)}100%{transform:scale(0)}}
+.nx-hub-ring{transform-origin:50% 50%;animation:nx-hub-ring2 1.5s ease-out infinite}
+@keyframes nx-hub-ring2{0%{transform:scale(.6);opacity:.7}100%{transform:scale(2.4);opacity:0}}
+.nx-hub-bar{transform-origin:50% 100%;animation:nx-hub-bar 4.5s ease-in-out infinite}
+.nx-hub-bar.r2{animation-delay:.15s}.nx-hub-bar.r3{animation-delay:.3s}
+@keyframes nx-hub-bar{0%,10%{transform:scaleY(.25)}40%,85%{transform:scaleY(1)}100%{transform:scaleY(.25)}}
+.nx-hub-tile{animation:nx-hub-tile 3s ease-in-out infinite}
+@keyframes nx-hub-tile{0%,100%{opacity:.6}50%{opacity:1}}
+.nx-hub-panel:disabled .nx-hub-art *{animation:none!important}
+.nx-hub-panel:disabled .nx-hub-chart{stroke-dasharray:none}
+.nx-hub-panel:disabled .nx-hub-area,.nx-hub-panel:disabled .nx-hub-ring{opacity:0}
+
 .nx-hub-pulse{position:relative}
 .nx-hub-pulse::after{content:"";position:absolute;inset:-4px;border-radius:999px;border:2px solid currentColor;opacity:0;
   animation:nx-hub-ring 2s ease-out infinite}
@@ -61,7 +89,8 @@ const styles = `
 .nx-hub-card:not(:disabled):hover .nx-hub-go{transform:translateX(-4px)}
 
 @media (prefers-reduced-motion:reduce){
-  .nx-hub-aurora,.nx-hub-rise,.nx-hub-bubble,.nx-hub-dot,.nx-hub-pulse::after,.nx-hub-avatar::after{animation:none}
+  .nx-hub-aurora,.nx-hub-rise,.nx-hub-art *,.nx-hub-pulse::after,.nx-hub-avatar::after{animation:none!important}
+  .nx-hub-chart{stroke-dasharray:none}
 }
 `
 
@@ -73,36 +102,52 @@ function greeting(): string {
     return 'شب بخیر'
 }
 
-/** Two chat bubbles, one typing. */
+/** Two chat bubbles: one writes its lines, the other is typing. */
 function ChatArt() {
     return (
-        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 sm:h-[92px] sm:w-[126px]" aria-hidden="true">
-            <g className="nx-hub-bubble">
+        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 overflow-visible sm:h-[92px] sm:w-[126px]" aria-hidden="true">
+            <g className="nx-hub-b1">
                 <rect x="6" y="8" width="92" height="44" rx="18" fill="rgba(255,255,255,.95)" />
                 <path d="M22 50 L16 64 L34 51 Z" fill="rgba(255,255,255,.95)" />
-                <rect x="20" y="22" width="52" height="6" rx="3" fill="hsl(222 80% 55% / .35)" />
-                <rect x="20" y="33" width="34" height="6" rx="3" fill="hsl(222 80% 55% / .2)" />
+                <rect className="nx-hub-line" x="20" y="22" width="52" height="6" rx="3" fill="hsl(222 80% 55% / .4)" />
+                <rect className="nx-hub-line l2" x="38" y="33" width="34" height="6" rx="3" fill="hsl(222 80% 55% / .22)" />
+                <g className="nx-hub-ping">
+                    <circle cx="94" cy="11" r="8" fill="#f43f5e" stroke="#fff" strokeWidth="2.5" />
+                </g>
             </g>
-            <g className="nx-hub-bubble b2">
+            <g className="nx-hub-b2">
                 <rect x="58" y="56" width="86" height="42" rx="18" fill="rgba(255,255,255,.24)" stroke="rgba(255,255,255,.45)" />
                 <path d="M128 96 L136 108 L118 97 Z" fill="rgba(255,255,255,.24)" />
                 <circle className="nx-hub-dot" cx="86" cy="77" r="4.5" fill="#fff" />
-                <circle className="nx-hub-dot" cx="101" cy="77" r="4.5" fill="#fff" />
-                <circle className="nx-hub-dot" cx="116" cy="77" r="4.5" fill="#fff" />
+                <circle className="nx-hub-dot d2" cx="101" cy="77" r="4.5" fill="#fff" />
+                <circle className="nx-hub-dot d3" cx="116" cy="77" r="4.5" fill="#fff" />
             </g>
         </svg>
     )
 }
 
-/** A small dashboard: a chart and two tiles. */
+/** A small dashboard: bars that fill and a chart that draws itself. */
 function PanelArt() {
     return (
-        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 sm:h-[92px] sm:w-[126px]" aria-hidden="true">
+        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 overflow-visible sm:h-[92px] sm:w-[126px]" aria-hidden="true">
+            <defs>
+                <linearGradient id="nx-hub-area" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="hsl(var(--brand-blue))" stopOpacity=".28" />
+                    <stop offset="1" stopColor="hsl(var(--brand-blue))" stopOpacity="0" />
+                </linearGradient>
+            </defs>
             <rect x="8" y="8" width="134" height="94" rx="16" fill="hsl(var(--brand-blue) / .08)" stroke="hsl(var(--brand-blue) / .25)" />
-            <rect x="20" y="20" width="50" height="26" rx="8" fill="hsl(var(--brand-blue) / .18)" />
-            <rect x="78" y="20" width="52" height="26" rx="8" fill="hsl(var(--foreground) / .08)" />
-            <path d="M22 86 L44 70 L62 76 L86 58 L106 64 L128 52" fill="none" stroke="hsl(var(--brand-blue))" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="128" cy="52" r="5" fill="hsl(var(--brand-blue))" />
+            <rect className="nx-hub-tile" x="20" y="20" width="50" height="26" rx="8" fill="hsl(var(--brand-blue) / .16)" />
+            <rect className="nx-hub-bar" x="28" y="30" width="6" height="10" rx="2" fill="hsl(var(--brand-blue) / .7)" />
+            <rect className="nx-hub-bar r2" x="38" y="26" width="6" height="14" rx="2" fill="hsl(var(--brand-blue) / .7)" />
+            <rect className="nx-hub-bar r3" x="48" y="28" width="6" height="12" rx="2" fill="hsl(var(--brand-blue) / .7)" />
+            <rect x="78" y="20" width="52" height="26" rx="8" fill="hsl(var(--foreground) / .07)" />
+            <rect className="nx-hub-tile" x="86" y="28" width="30" height="5" rx="2.5" fill="hsl(var(--foreground) / .18)" style={{ animationDelay: '-1.5s' }} />
+            <rect x="86" y="36" width="18" height="4" rx="2" fill="hsl(var(--foreground) / .1)" />
+            <path className="nx-hub-area" d="M22 86 L44 70 L62 76 L86 58 L106 64 L128 52 L128 94 L22 94 Z" fill="url(#nx-hub-area)" />
+            <path className="nx-hub-chart" d="M22 86 L44 70 L62 76 L86 58 L106 64 L128 52" fill="none" stroke="hsl(var(--brand-blue))" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pathLength={150} />
+            <circle className="nx-hub-ring" cx="128" cy="52" r="5" fill="none" stroke="hsl(var(--brand-blue))" strokeWidth="2" />
+            <circle className="nx-hub-point" cx="128" cy="52" r="5" fill="hsl(var(--brand-blue))" />
         </svg>
     )
 }
@@ -192,10 +237,6 @@ export default function HubPage() {
                                         ? 'گفتگو با همکاران و پیام همگانی به همه'
                                         : 'حتی وقتی اینترنت بین‌الملل قطع است، همین‌جا جواب می‌گیرید.'}
                                 </p>
-                                <div className="mt-3 flex items-center gap-3 text-[12px] text-white/80">
-                                    <span className="inline-flex items-center gap-1"><Mic className="h-3.5 w-3.5" /> ویس</span>
-                                    <span className="inline-flex items-center gap-1"><ImageIcon className="h-3.5 w-3.5" /> عکس</span>
-                                </div>
                             </div>
                             <ChatArt />
                         </div>
