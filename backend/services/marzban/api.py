@@ -1,3 +1,4 @@
+import asyncio
 import time
 import json
 import requests
@@ -16,6 +17,15 @@ class APIService:
     # Without this a stalled Marzban holds the panel's request open until nginx
     # gives up and serves a 504.
     _request_timeout = 15
+
+    async def _call(self, fn, *args, **kwargs):
+        """Run one blocking HTTP call (requests) in a worker thread. Called
+        directly, it stopped the panel's only event loop for as long as Marzban
+        took to answer: every other request of every admin waited behind it,
+        so a slow Marzban made creating a user hang for minutes. Every call
+        also gets a timeout, so none can hang for good."""
+        kwargs.setdefault("timeout", self._request_timeout)
+        return await asyncio.to_thread(fn, *args, **kwargs)
 
     def __init__(
         self, url: str, username: str, password: str, inbounds: dict | str | None = None
@@ -45,18 +55,15 @@ class APIService:
             self.headers = {"Authorization": f"Bearer {self.token}"}
             return
 
-        token = (
-            requests.post(
-                f"{self.url}api/admin/token",
-                data={
-                    "username": self.username,
-                    "password": self.password,
-                },
-                timeout=self._request_timeout,
-            )
-            .json()
-            .get("access_token")
+        response = await self._call(
+            requests.post,
+            f"{self.url}api/admin/token",
+            data={
+                "username": self.username,
+                "password": self.password,
+            },
         )
+        token = response.json().get("access_token")
 
         # A failed login must not be cached, or the panel would keep replaying
         # the failure for the whole TTL.
@@ -85,7 +92,7 @@ class APIService:
         an unreachable Marzban indistinguishable from a wrong password — and told
         the customer their own password was wrong.
         """
-        response = requests.post(
+        response = await self._call(requests.post, 
             f"{self.url}api/admin/token",
             data={"username": self.username, "password": self.password},
             timeout=self._request_timeout,
@@ -98,16 +105,17 @@ class APIService:
     async def get_users(self):
         await self._login()
         url = f"{self.url}api/users"
-        response = self.session.get(url, headers=self.headers).json()
-        return response
+        response = await self._call(self.session.get, url, headers=self.headers)
+        return response.json()
 
     async def get_user(self, username: str) -> dict | bool:
         await self._login()
-        user = self.session.get(
+        response = await self._call(
+            self.session.get,
             f"{self.url}api/user/{username}",
             headers=self.headers,
-        ).json()
-        return user
+        )
+        return response.json()
 
     async def find_user(self, username: str) -> dict | None:
         """One user, or None when Marzban says there is no such user for these
@@ -115,7 +123,7 @@ class APIService:
         else's user). Raises when Marzban couldn't be asked, so a network
         failure is never mistaken for a deleted user."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/user/{username}",
             headers=self.headers,
             timeout=self._request_timeout,
@@ -137,7 +145,7 @@ class APIService:
             params = {"offset": offset, "limit": page_size}
             if admins:
                 params["admin"] = admins
-            response = self.session.get(
+            response = await self._call(self.session.get, 
                 f"{self.url}api/users",
                 headers=self.headers,
                 params=params,
@@ -154,7 +162,7 @@ class APIService:
         """The most recently created users of these admins, newest first, and
         how many users Marzban counts for them in all. Raises on failure."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/users",
             headers=self.headers,
             params={"offset": 0, "limit": limit, "sort": "-created_at", "admin": admins},
@@ -168,7 +176,7 @@ class APIService:
         await self._login()
         url = f"{self.url}api/inbounds"
 
-        response = self.session.get(url, headers=self.headers, timeout=self._request_timeout)
+        response = await self._call(self.session.get, url, headers=self.headers, timeout=self._request_timeout)
 
         # Transform to list of tags for each protocol
         inbounds = response.json()
@@ -199,7 +207,7 @@ class APIService:
             "on_hold_timeout": None,
         }
 
-        response = self.session.post(
+        response = await self._call(self.session.post, 
             f"{self.url}api/user",
             headers=self.headers,
             json=data,
@@ -227,7 +235,7 @@ class APIService:
         if user_data.note is not None:
             update_data["note"] = user_data.note.strip()
 
-        response = self.session.put(
+        response = await self._call(self.session.put, 
             f"{self.url}api/user/{username}",
             headers=self.headers,
             json=update_data,
@@ -236,7 +244,7 @@ class APIService:
 
     async def reset_user_traffic(self, username: str) -> int:
         await self._login()
-        response = self.session.post(
+        response = await self._call(self.session.post, 
             f"{self.url}api/user/{username}/reset",
             headers=self.headers,
         )
@@ -244,7 +252,7 @@ class APIService:
 
     async def delete_user(self, username: str) -> int:
         await self._login()
-        response = self.session.delete(
+        response = await self._call(self.session.delete, 
             f"{self.url}api/user/{username}",
             headers=self.headers,
         )
@@ -260,7 +268,7 @@ class APIService:
         await self._login()
         for params in ({"username": username}, None):
             try:
-                response = self.session.get(
+                response = await self._call(self.session.get, 
                     f"{self.url}api/admins",
                     headers=self.headers,
                     params=params,
@@ -298,7 +306,7 @@ class APIService:
             if current.get(field) is not None:
                 payload[field] = current[field]
 
-        response = self.session.put(
+        response = await self._call(self.session.put, 
             f"{self.url}api/admin/{admin_username}",
             headers=self.headers,
             json=payload,
@@ -314,7 +322,7 @@ class APIService:
         """Marzban's own /api/system snapshot: user counts, lifetime bandwidth
         and the CPU/RAM of the host Marzban itself runs on."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/system",
             headers=self.headers,
             timeout=self._request_timeout,
@@ -326,7 +334,7 @@ class APIService:
     async def get_nodes_usage(self, start: str, end: str) -> list[dict]:
         """Per-node traffic for a window. Marzban wants naive ISO timestamps."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/nodes/usage",
             headers=self.headers,
             params={"start": start, "end": end},
@@ -341,7 +349,7 @@ class APIService:
         keeps it (GET /api/users/usage; the admin filter needs sudo). Raises
         on failure so an outage isn't shown as no usage."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/users/usage",
             headers=self.headers,
             params={"start": start, "end": end, "admin": admins},
@@ -355,7 +363,7 @@ class APIService:
         include the master itself, which api/nodes/usage reports separately
         with a null node_id. Read-only, GET /api/nodes."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/nodes",
             headers=self.headers,
             timeout=self._request_timeout,
@@ -411,7 +419,7 @@ class APIService:
             if sorted_by_seen:
                 params["sort"] = "-online_at"
 
-            response = self.session.get(
+            response = await self._call(self.session.get, 
                 f"{self.url}api/users",
                 headers=self.headers,
                 params=params,
@@ -468,7 +476,7 @@ class APIService:
         """List every admin as Marzban itself has them recorded (username,
         telegram_id, is_sudo, ...). Requires sudo credentials."""
         await self._login()
-        response = self.session.get(
+        response = await self._call(self.session.get, 
             f"{self.url}api/admins",
             headers=self.headers,
             timeout=self._request_timeout,
@@ -490,7 +498,7 @@ class APIService:
         if telegram_id:
             payload["telegram_id"] = telegram_id
 
-        response = self.session.post(
+        response = await self._call(self.session.post, 
             f"{self.url}api/admin", headers=self.headers, json=payload
         )
         detail = ""

@@ -1,3 +1,5 @@
+import asyncio
+import threading
 import time
 import requests
 import json
@@ -43,6 +45,7 @@ class APIService:
         response = session.post(
             f"{self.url}login",
             data={"username": self.username, "password": self.password},
+            timeout=15,
         )
 
         if response.status_code != 200:
@@ -59,6 +62,19 @@ class APIService:
             logger.warning(f"Invalid JSON: {response.text}")
             return {}
 
+    # One shared session and login for every admin: calls take turns.
+    _lock = threading.Lock()
+
+    async def _request(self, method: str, endpoint: str, **kwargs):
+        """The request in a worker thread, so a slow panel no longer stops the
+        event loop (and with it every other request) while it answers."""
+        kwargs.setdefault("timeout", 15)
+        return await asyncio.to_thread(self._request_locked, method, endpoint, **kwargs)
+
+    def _request_locked(self, method: str, endpoint: str, **kwargs):
+        with APIService._lock:
+            return self._request_with_retry(method, endpoint, **kwargs)
+
     def _request_with_retry(self, method: str, endpoint: str, **kwargs):
         self._login()
         session = self._get_session()
@@ -74,13 +90,13 @@ class APIService:
         return response
 
     async def get_inbounds(self) -> List[Dict[str, Any]]:
-        response = self._request_with_retry("GET", "panel/api/inbounds/list")
+        response = await self._request("GET", "panel/api/inbounds/list")
         data = self._safe_json(response)
         return data.get("obj", [])
 
     async def test_connection(self) -> bool:
         try:
-            response = self._request_with_retry("GET", "panel/api/server/status")
+            response = await self._request("GET", "panel/api/server/status")
             return self._safe_json(response).get("success", False)
         except Exception:
             return False
@@ -107,7 +123,7 @@ class APIService:
 
         data = {"id": inbound_id, "settings": json.dumps(settings_dict)}
 
-        response = self._request_with_retry(
+        response = await self._request(
             "POST", "panel/api/inbounds/addClient", json=data
         )
 
@@ -132,32 +148,32 @@ class APIService:
 
         data = {"id": inbound_id, "settings": json.dumps(settings_dict)}
 
-        response = self._request_with_retry(
+        response = await self._request(
             "POST", f"panel/api/inbounds/updateClient/{uuid}", json=data
         )
 
         return self._safe_json(response).get("success", False)
 
     async def delete_client(self, inbound_id: int, uuid: str) -> bool:
-        response = self._request_with_retry(
+        response = await self._request(
             "POST", f"panel/api/inbounds/{inbound_id}/delClient/{uuid}"
         )
         return self._safe_json(response).get("success", False)
 
     async def reset_client_usage(self, inbound_id: int, email: str) -> bool:
-        response = self._request_with_retry(
+        response = await self._request(
             "POST", f"panel/api/inbounds/{inbound_id}/resetClientTraffic/{email}"
         )
         return self._safe_json(response).get("success", False)
 
     async def get_online_clients(self) -> List[str]:
-        response = self._request_with_retry("POST", "panel/api/inbounds/onlines")
+        response = await self._request("POST", "panel/api/inbounds/onlines")
         data = self._safe_json(response)
         return data.get("obj", []) or []
 
     async def get_client_by_email(self, email: str) -> dict | bool:
         try:
-            response = self._request_with_retry(
+            response = await self._request(
                 "GET", f"panel/api/inbounds/getClientTraffics/{email}"
             )
             data = self._safe_json(response)
