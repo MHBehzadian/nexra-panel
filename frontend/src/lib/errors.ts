@@ -67,7 +67,7 @@ const PATTERNS: Array<[RegExp, string]> = [
     [/^Failed to delete news: (.+)$/, 'حذف خبر ناموفق بود: $1'],
 ]
 
-function translate(msg: string): string {
+export function translate(msg: string): string {
     if (!msg) return msg
     const trimmed = msg.trim()
     if (EXACT[trimmed]) return EXACT[trimmed]

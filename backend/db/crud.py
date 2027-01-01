@@ -229,6 +229,9 @@ def update_marzban_password(db: Session, admin: Admins, new_password: str) -> No
     password even though Marzban had accepted it.
     """
     admin.marzban_password = new_password
+    # Kept so a locked admin can still reach support with their own password
+    # (see Admins.previous_hashed_password).
+    admin.previous_hashed_password = admin.hashed_password
     admin.hashed_password = hash_password(new_password)
     db.commit()
 

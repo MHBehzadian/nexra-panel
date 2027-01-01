@@ -18,6 +18,11 @@ type Who struct {
 	Username   string
 	Role       string // "admin" or "superadmin"
 	WhiteLabel bool
+	// Suspended: the panel locks this admin out (an unpaid invoice). With no
+	// bot or Telegram in an outage, the chat is their one way to reach us, so
+	// they keep it, and only it.
+	Suspended    bool
+	SuspendedMsg string
 }
 
 // CanChat: every admin of ours and the superadmin; a white-label panel's
@@ -54,11 +59,14 @@ func (s *Server) who(r *http.Request) *Who {
 	if sub == "" || !ok || acc.Role != role {
 		return nil
 	}
-	// A lock takes effect here as it does in the panel, open session or not.
-	if acc.SuspendedReason != "" {
+	// A lock takes effect here as it does in the panel, open session or not:
+	// a locked admin keeps only the chat, and a locked white-label admin
+	// (who has no chat) nothing.
+	if acc.SuspendedReason != "" && (acc.Role != "admin" || acc.WhiteLabel) {
 		return nil
 	}
-	return &Who{Username: sub, Role: role, WhiteLabel: acc.WhiteLabel}
+	return &Who{Username: sub, Role: role, WhiteLabel: acc.WhiteLabel,
+		Suspended: acc.SuspendedReason != "", SuspendedMsg: acc.SuspendedMsg}
 }
 
 func (s *Server) issueToken(acc Account) (string, error) {
@@ -70,6 +78,11 @@ func (s *Server) issueToken(acc Account) (string, error) {
 	}
 	if acc.Role == "admin" {
 		claims["white_label"] = acc.WhiteLabel
+	}
+	if acc.SuspendedReason != "" {
+		// Tells the panel's pages to go straight to the chat. The panel itself
+		// refuses a locked admin whatever the token says.
+		claims["chat_only"] = true
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.accounts.secret())
 }

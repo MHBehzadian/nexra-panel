@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { ArrowLeft, LogOut, ShieldCheck, WifiOff } from 'lucide-react'
+import { ArrowLeft, Lock, LogOut, ShieldCheck, WifiOff } from 'lucide-react'
 import { getEdgeStatus, type EdgeStatus } from '@/lib/edge'
 import { logout } from '@/lib/auth'
+import { translate } from '@/lib/errors'
 
 const styles = `
 .nx-hub{position:relative;min-height:100vh;overflow:hidden;background:hsl(var(--background));color:hsl(var(--foreground));
@@ -182,6 +183,17 @@ export default function HubPage() {
     const superadmin = status.me.role === 'superadmin'
     const unread = status.unread || 0
     const panelUp = status.upstream
+    // Locked in the panel (an unpaid invoice): signed in here for the chat only.
+    const locked = !!status.me.suspended
+    const lockedText = locked
+        ? translate(status.me.suspended_message || 'Your panel has been suspended. Contact support.')
+        : ''
+    const canPanel = panelUp && !locked
+    const pill = locked
+        ? { cls: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300', dot: 'bg-rose-500 text-rose-500', text: 'پنل شما مسدود است؛ چت با پشتیبانی باز است' }
+        : panelUp
+          ? { cls: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500 text-emerald-500', text: 'همه چیز وصل است' }
+          : { cls: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300', dot: 'bg-amber-500 text-amber-500', text: 'ارتباط با پنل قطع است؛ چت فعال است' }
 
     return (
         <div className="nx-hub" dir="rtl">
@@ -198,15 +210,9 @@ export default function HubPage() {
                         {greeting()}، <span dir="ltr">{status.me.username}</span>
                     </h1>
                     <p className="mt-2 text-[15px] text-muted-foreground">از کجا شروع کنیم؟</p>
-                    <span
-                        className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
-                            panelUp
-                                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                        }`}
-                    >
-                        <span className={`nx-hub-pulse h-2 w-2 rounded-full ${panelUp ? 'bg-emerald-500 text-emerald-500' : 'bg-amber-500 text-amber-500'}`} />
-                        {panelUp ? 'همه چیز وصل است' : 'ارتباط با پنل قطع است؛ چت فعال است'}
+                    <span className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold ${pill.cls}`}>
+                        <span className={`nx-hub-pulse h-2 w-2 rounded-full ${pill.dot}`} />
+                        {pill.text}
                     </span>
                 </header>
 
@@ -235,7 +241,9 @@ export default function HubPage() {
                                 <p className="mt-2 max-w-[230px] text-[13.5px] leading-6 text-white/85">
                                     {superadmin
                                         ? 'گفتگو با همکاران و پیام همگانی به همه'
-                                        : 'حتی وقتی اینترنت بین‌الملل قطع است، همین‌جا جواب می‌گیرید.'}
+                                        : locked
+                                          ? 'برای رفع مسدودی و پرداخت، همین‌جا با پشتیبانی گفتگو کنید.'
+                                          : 'حتی وقتی اینترنت بین‌الملل قطع است، همین‌جا جواب می‌گیرید.'}
                                 </p>
                             </div>
                             <ChatArt />
@@ -247,34 +255,48 @@ export default function HubPage() {
                     </button>
 
                     <button
-                        onClick={() => panelUp && navigate('/')}
-                        disabled={!panelUp}
+                        onClick={() => canPanel && navigate('/')}
+                        disabled={!canPanel}
                         className="nx-hub-card nx-hub-panel nx-hub-rise flex min-h-[200px] flex-col p-5 sm:min-h-[230px] sm:p-7"
                         style={{ animationDelay: '.16s' }}
                     >
                         <div className="flex items-start justify-between">
                             <span
                                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
-                                    panelUp ? 'bg-[hsl(var(--brand-blue)/.1)] text-[hsl(var(--brand-blue))]' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                    locked
+                                        ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                        : panelUp
+                                          ? 'bg-[hsl(var(--brand-blue)/.1)] text-[hsl(var(--brand-blue))]'
+                                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                                 }`}
                             >
-                                {panelUp ? 'آماده' : <><WifiOff className="h-3.5 w-3.5" /> فعلاً در دسترس نیست</>}
+                                {locked ? (
+                                    <><Lock className="h-3.5 w-3.5" /> مسدود</>
+                                ) : panelUp ? (
+                                    'آماده'
+                                ) : (
+                                    <><WifiOff className="h-3.5 w-3.5" /> فعلاً در دسترس نیست</>
+                                )}
                             </span>
                         </div>
                         <div className="mt-3 flex flex-1 items-end justify-between gap-3">
                             <div>
                                 <div className="text-[22px] font-black leading-tight">ورود به پنل</div>
                                 <p className="mt-2 max-w-[240px] text-[13.5px] leading-6 text-muted-foreground">
-                                    {panelUp
-                                        ? 'کاربران، حجم، سرورها و گزارش‌ها'
-                                        : 'تا برقراری دوباره ارتباط، از چت استفاده کنید.'}
+                                    {locked
+                                        ? lockedText
+                                        : panelUp
+                                          ? 'کاربران، حجم، سرورها و گزارش‌ها'
+                                          : 'تا برقراری دوباره ارتباط، از چت استفاده کنید.'}
                                 </p>
                             </div>
                             <PanelArt />
                         </div>
                         <div className="mt-5 flex items-center justify-between border-t pt-4 text-sm font-black">
-                            <span className={panelUp ? '' : 'text-muted-foreground'}>{panelUp ? 'ورود' : 'منتظر اتصال…'}</span>
-                            {panelUp && <ArrowLeft className="nx-hub-go h-5 w-5" />}
+                            <span className={canPanel ? '' : 'text-muted-foreground'}>
+                                {locked ? 'بعد از رفع مسدودی باز می‌شود' : panelUp ? 'ورود' : 'منتظر اتصال…'}
+                            </span>
+                            {canPanel && <ArrowLeft className="nx-hub-go h-5 w-5" />}
                         </div>
                     </button>
                 </main>

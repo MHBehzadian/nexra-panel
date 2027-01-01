@@ -31,6 +31,11 @@ class Admins(Base):
     # it gives the panel back. A lock works by changing the password, so without
     # this the admin is only ever told "wrong password" and never why.
     suspended_reason = Column(String, nullable=True)
+    # The password hash from before the last password change by the bot. A lock
+    # is such a change, so while the panel is locked this is the admin's own
+    # password, which lets them still sign in to the chat with support on the
+    # edge (the server inside Iran) and nowhere else.
+    previous_hashed_password = Column(String, nullable=True)
     # Set when a reseller made this panel from the bot for a colleague of
     # theirs: the panel it was modelled on (same server, inbounds and expiry).
     # Not a foreign key (see a7d3e9b1c4f2): a deleted parent just leaves a stale id.

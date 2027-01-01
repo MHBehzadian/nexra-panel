@@ -15,6 +15,7 @@ import {
     SendHorizontal,
     Trash2,
     WifiOff,
+    Lock,
     X,
 } from 'lucide-react'
 import {
@@ -26,6 +27,7 @@ import {
     type ChatMessage,
     type EdgeStatus,
 } from '@/lib/edge'
+import { translate } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 /* ------------------------------------------------------------------ helpers */
@@ -557,7 +559,16 @@ function Thread({
                 </div>
             </header>
 
-            {!upstream && (
+            {me.suspended && (
+                <div className="flex items-start gap-2 bg-rose-500/10 px-4 py-2.5 text-xs leading-6 text-rose-700 dark:text-rose-300">
+                    <Lock className="mt-1 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                        {translate(me.suspended_message || 'Your panel has been suspended. Contact support.')} تا آن موقع این چت
+                        راه ارتباط شما با پشتیبانی است.
+                    </span>
+                </div>
+            )}
+            {!upstream && !me.suspended && (
                 <div className="flex items-center gap-2 bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">
                     <WifiOff className="h-3.5 w-3.5 shrink-0" />
                     ارتباط با پنل فعلاً قطع است؛ این چت از سرور داخل کار می‌کند.

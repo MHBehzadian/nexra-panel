@@ -12,7 +12,14 @@ export interface EdgeStatus {
     edge: true
     upstream: boolean
     ready: boolean
-    me?: { username: string; role: 'admin' | 'superadmin'; can_chat: boolean }
+    me?: {
+        username: string
+        role: 'admin' | 'superadmin'
+        can_chat: boolean
+        // Locked in the panel (an unpaid invoice): the chat only.
+        suspended?: boolean
+        suspended_message?: string
+    }
     unread?: number
 }
 

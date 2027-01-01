@@ -120,7 +120,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Bad request")
 		return
 	}
-	if s.up.Up() {
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if err := r.ParseForm(); err != nil {
+		fail(w, 400, "Bad request")
+		return
+	}
+	username, password := r.PostForm.Get("username"), r.PostForm.Get("password")
+	// A locked admin is refused by the panel; here they get the chat only.
+	locked := false
+	if acc, found := s.accounts.get(username); found && acc.SuspendedReason != "" {
+		locked = true
+	}
+	if s.up.Up() && !locked {
 		if s.forwardLogin(w, r, body) {
 			return
 		}
@@ -134,20 +145,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "The panel can't be reached right now. Try again shortly.")
 		return
 	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	if err := r.ParseForm(); err != nil {
-		fail(w, 400, "Bad request")
-		return
-	}
-	username, password := r.PostForm.Get("username"), r.PostForm.Get("password")
-	if acc, found := s.accounts.get(username); found && acc.SuspendedReason != "" {
-		burn(password)
-		fail(w, http.StatusForbidden, acc.SuspendedMsg)
-		return
-	}
 	acc, good := s.accounts.check(username, password)
 	if !good {
 		fail(w, http.StatusUnauthorized, "Incorrect username or password")
+		return
+	}
+	if acc.SuspendedReason != "" && (acc.Role != "admin" || acc.WhiteLabel) {
+		fail(w, http.StatusForbidden, acc.SuspendedMsg)
 		return
 	}
 	token, err := s.issueToken(acc)
@@ -155,7 +159,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "Sign-in failed")
 		return
 	}
-	log.Printf("signed in here while the panel is away: %s", acc.Username)
+	if acc.SuspendedReason != "" {
+		log.Printf("signed in for the chat only (locked in the panel): %s", acc.Username)
+	} else {
+		log.Printf("signed in here while the panel is away: %s", acc.Username)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true, "message": "Login successful",
 		"data": map[string]any{"access_token": token, "token_type": "bearer"},
@@ -199,7 +207,12 @@ func (s *Server) forwardLogin(w http.ResponseWriter, r *http.Request, body []byt
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"edge": true, "upstream": s.up.Up(), "ready": s.accounts.ready()}
 	if who := s.who(r); who != nil {
-		out["me"] = map[string]any{"username": who.Username, "role": who.Role, "can_chat": who.CanChat()}
+		me := map[string]any{"username": who.Username, "role": who.Role, "can_chat": who.CanChat()}
+		if who.Suspended {
+			me["suspended"] = true
+			me["suspended_message"] = who.SuspendedMsg
+		}
+		out["me"] = me
 		if who.CanChat() {
 			out["unread"] = s.unread(who)
 		}
@@ -256,7 +269,7 @@ func (s *Server) chatAdmins(w http.ResponseWriter, r *http.Request) {
 	}
 	names := []string{}
 	for _, a := range s.accounts.list() {
-		if a.Role == "admin" && !a.WhiteLabel && a.SuspendedReason == "" {
+		if a.Role == "admin" && !a.WhiteLabel {
 			names = append(names, a.Username)
 		}
 	}
@@ -436,7 +449,7 @@ func (s *Server) broadcast(w http.ResponseWriter, r *http.Request) {
 	m.From, m.Sender, m.Broadcast = "support", who.Username, true
 	n := 0
 	for _, a := range s.accounts.list() {
-		if a.Role != "admin" || a.WhiteLabel || a.SuspendedReason != "" {
+		if a.Role != "admin" || a.WhiteLabel {
 			continue
 		}
 		one := m

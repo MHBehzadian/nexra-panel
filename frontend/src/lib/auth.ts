@@ -32,6 +32,11 @@ export function getDecodedToken(): DecodedToken | null {
     }
 }
 
+/** An admin the panel has locked, signed in on the edge for the chat only. */
+export function isChatOnly(): boolean {
+    return !!getDecodedToken()?.chat_only
+}
+
 export function isTokenValid(): boolean {
     try {
         const decoded = getDecodedToken()

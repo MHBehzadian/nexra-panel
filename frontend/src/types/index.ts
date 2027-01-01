@@ -8,6 +8,8 @@ export interface DecodedToken {
     exp: number
     // Admins only: a reseller's panel that must show nothing of Nexra.
     white_label?: boolean
+    // Issued by the edge to an admin the panel has locked: the chat only.
+    chat_only?: boolean
 }
 
 // Login Form

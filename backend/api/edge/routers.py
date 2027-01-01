@@ -81,6 +81,10 @@ async def accounts(db: Session = Depends(get_db)):
         if admin.suspended_reason:
             row["suspended_reason"] = admin.suspended_reason
             row["suspended_message"] = suspended_message(admin.suspended_reason, white_label)
+            # A lock replaces the password; the edge lets a locked admin into
+            # the chat only, with the password they had before it. Without one
+            # on record (locked before this was kept), not at all.
+            row["hash"] = admin.previous_hashed_password or ""
         out.append(row)
     return JSONResponse(
         {
