@@ -38,15 +38,23 @@ mv -f "$BIN.new" "$BIN"
 
 if [ ! -f "$ENV_FILE" ]; then
     say "First install: settings"
-    read -r -p "Panel domain (as admins open it): " DOMAIN
-    read -r -p "Panel URL path [dashboard]: " URLPATH
-    read -r -p "How to reach the panel from here, e.g. https://127.0.0.1:10443: " UPSTREAM
-    read -r -p "EDGE_SYNC_SECRET (the same value as in the panel's .env): " SECRET
-    read -r -p "Where other connections on the port go, e.g. 127.0.0.1:10443 (empty = none): " PASS
+    ask() {  # $1 question  $2 default  -> answer (the default when left empty)
+        local a
+        read -r -p "$1${2:+ [$2]}: " a
+        printf '%s' "${a:-$2}"
+    }
+    DOMAIN=$(ask "Panel domain (as admins open it)" "")
+    URLPATH=$(ask "Panel URL path" "dashboard")
+    UPSTREAM=$(ask "How to reach the panel from here" "https://127.0.0.1:10443")
+    SECRET=$(ask "EDGE_SYNC_SECRET (the same value as in the panel's .env)" "")
+    PASS=$(ask "Where other connections on the port go (none = nothing)" "127.0.0.1:10443")
+    [ "$PASS" = none ] && PASS=""
+    [ -n "$DOMAIN" ] || die "the panel domain is needed"
+    [ -n "$SECRET" ] || die "EDGE_SYNC_SECRET is needed"
     umask 077
     cat > "$ENV_FILE" <<EOF
 EDGE_DOMAINS=${DOMAIN}
-EDGE_URLPATH=${URLPATH:-dashboard}
+EDGE_URLPATH=${URLPATH}
 EDGE_UPSTREAM=${UPSTREAM}
 EDGE_UPSTREAM_SNI=${DOMAIN}
 EDGE_SYNC_SECRET=${SECRET}
