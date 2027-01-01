@@ -1,9 +1,94 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, LogOut, MessageCircle, WifiOff } from 'lucide-react'
+import { ArrowLeft, ImageIcon, LogOut, Mic, ShieldCheck, WifiOff } from 'lucide-react'
 import { getEdgeStatus, type EdgeStatus } from '@/lib/edge'
 import { logout } from '@/lib/auth'
 import logo from '@/assets/nexra-wordmark.png'
+
+const styles = `
+.nx-hub{position:relative;min-height:100vh;overflow:hidden;background:hsl(var(--background));color:hsl(var(--foreground));
+  background-image:radial-gradient(ellipse 70% 50% at 50% -10%, hsl(var(--brand-blue) / .12), transparent 62%)}
+.nx-hub-aurora{position:absolute;border-radius:50%;filter:blur(80px);pointer-events:none;will-change:transform}
+.nx-hub-a1{width:46vw;height:46vw;min-width:360px;min-height:360px;top:-16%;left:-10%;
+  background:radial-gradient(circle, hsl(var(--brand-blue) / .55), transparent 70%);animation:nx-hub-d1 24s ease-in-out infinite alternate}
+.nx-hub-a2{width:40vw;height:40vw;min-width:300px;min-height:300px;bottom:-18%;right:-8%;
+  background:radial-gradient(circle, hsl(205 90% 60% / .42), transparent 70%);animation:nx-hub-d2 30s ease-in-out infinite alternate}
+@keyframes nx-hub-d1{to{transform:translate3d(8vw,6vh,0) scale(1.12)}}
+@keyframes nx-hub-d2{to{transform:translate3d(-7vw,-5vh,0) scale(.94)}}
+
+.nx-hub-rise{animation:nx-hub-rise .55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes nx-hub-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+.nx-hub-card{position:relative;overflow:hidden;border-radius:1.75rem;text-align:right;
+  transition:transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease}
+.nx-hub-card:not(:disabled):hover{transform:translateY(-4px)}
+.nx-hub-card:not(:disabled):active{transform:translateY(-1px)}
+.nx-hub-card:focus-visible{outline:3px solid hsl(var(--brand-blue) / .5);outline-offset:3px}
+
+/* Chat: the way in that always works, so it is the one that stands out. */
+.nx-hub-chat{color:#fff;
+  background:radial-gradient(ellipse 80% 90% at 0% 0%, rgba(255,255,255,.22), transparent 60%),
+             linear-gradient(140deg, hsl(var(--brand-blue)) 0%, hsl(222 80% 50%) 60%, hsl(230 70% 42%) 100%);
+  box-shadow:0 22px 50px hsl(var(--brand-blue) / .35)}
+.nx-hub-chat:not(:disabled):hover{box-shadow:0 28px 60px hsl(var(--brand-blue) / .45)}
+
+.nx-hub-panel{background:var(--surface-gradient);border:1px solid hsl(var(--border));
+  box-shadow:inset 0 1px 0 0 var(--surface-highlight), var(--surface-shadow)}
+.nx-hub-panel:not(:disabled):hover{box-shadow:inset 0 1px 0 0 var(--surface-highlight), var(--surface-shadow-hover)}
+.nx-hub-panel:disabled{cursor:not-allowed}
+.nx-hub-panel:disabled .nx-hub-art{filter:grayscale(1);opacity:.45}
+
+.nx-hub-bubble{animation:nx-hub-float 4.5s ease-in-out infinite}
+.nx-hub-bubble.b2{animation-delay:-2.2s}
+@keyframes nx-hub-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.nx-hub-dot{animation:nx-hub-blink 1.4s ease-in-out infinite}
+.nx-hub-dot:nth-child(2){animation-delay:.2s}.nx-hub-dot:nth-child(3){animation-delay:.4s}
+@keyframes nx-hub-blink{0%,100%{opacity:.35}50%{opacity:1}}
+.nx-hub-pulse{position:relative}
+.nx-hub-pulse::after{content:"";position:absolute;inset:-4px;border-radius:999px;border:2px solid currentColor;opacity:0;
+  animation:nx-hub-ring 2s ease-out infinite}
+@keyframes nx-hub-ring{0%{opacity:.6;transform:scale(.6)}100%{opacity:0;transform:scale(1.6)}}
+.nx-hub-go{transition:transform .2s ease}
+.nx-hub-card:not(:disabled):hover .nx-hub-go{transform:translateX(-4px)}
+
+@media (prefers-reduced-motion:reduce){
+  .nx-hub-aurora,.nx-hub-rise,.nx-hub-bubble,.nx-hub-dot,.nx-hub-pulse::after{animation:none}
+}
+`
+
+/** Two chat bubbles, one typing. */
+function ChatArt() {
+    return (
+        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 sm:h-[92px] sm:w-[126px]" aria-hidden="true">
+            <g className="nx-hub-bubble">
+                <rect x="6" y="8" width="92" height="44" rx="18" fill="rgba(255,255,255,.95)" />
+                <path d="M22 50 L16 64 L34 51 Z" fill="rgba(255,255,255,.95)" />
+                <rect x="20" y="22" width="52" height="6" rx="3" fill="hsl(222 80% 55% / .35)" />
+                <rect x="20" y="33" width="34" height="6" rx="3" fill="hsl(222 80% 55% / .2)" />
+            </g>
+            <g className="nx-hub-bubble b2">
+                <rect x="58" y="56" width="86" height="42" rx="18" fill="rgba(255,255,255,.24)" stroke="rgba(255,255,255,.45)" />
+                <path d="M128 96 L136 108 L118 97 Z" fill="rgba(255,255,255,.24)" />
+                <circle className="nx-hub-dot" cx="86" cy="77" r="4.5" fill="#fff" />
+                <circle className="nx-hub-dot" cx="101" cy="77" r="4.5" fill="#fff" />
+                <circle className="nx-hub-dot" cx="116" cy="77" r="4.5" fill="#fff" />
+            </g>
+        </svg>
+    )
+}
+
+/** A small dashboard: a chart and two tiles. */
+function PanelArt() {
+    return (
+        <svg viewBox="0 0 150 110" className="nx-hub-art h-[76px] w-[104px] shrink-0 sm:h-[92px] sm:w-[126px]" aria-hidden="true">
+            <rect x="8" y="8" width="134" height="94" rx="16" fill="hsl(var(--brand-blue) / .08)" stroke="hsl(var(--brand-blue) / .25)" />
+            <rect x="20" y="20" width="50" height="26" rx="8" fill="hsl(var(--brand-blue) / .18)" />
+            <rect x="78" y="20" width="52" height="26" rx="8" fill="hsl(var(--foreground) / .08)" />
+            <path d="M22 86 L44 70 L62 76 L86 58 L106 64 L128 52" fill="none" stroke="hsl(var(--brand-blue))" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="128" cy="52" r="5" fill="hsl(var(--brand-blue))" />
+        </svg>
+    )
+}
 
 /** Where an admin lands after signing in through the edge: the chat with
  * support, or the panel. While the panel abroad can't be reached, only the
@@ -37,77 +122,113 @@ export default function HubPage() {
     const panelUp = status.upstream
 
     return (
-        <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-5" dir="rtl">
-            <style>{`
-                .nx-hub-glow{position:absolute;border-radius:50%;filter:blur(90px);pointer-events:none}
-                .nx-hub-card{transition:transform .2s ease, box-shadow .2s ease}
-                .nx-hub-card:not([disabled]):hover{transform:translateY(-3px);box-shadow:var(--surface-shadow-hover)}
-            `}</style>
-            <div className="nx-hub-glow left-[-10%] top-[-15%] h-[50vw] w-[50vw] bg-[hsl(var(--brand-blue)/.35)]" />
-            <div className="nx-hub-glow bottom-[-20%] right-[-10%] h-[45vw] w-[45vw] bg-[hsl(205_90%_60%/.28)]" />
+        <div className="nx-hub" dir="rtl">
+            <style>{styles}</style>
+            <div className="nx-hub-aurora nx-hub-a1" aria-hidden="true" />
+            <div className="nx-hub-aurora nx-hub-a2" aria-hidden="true" />
 
-            <main className="relative z-10 w-full max-w-[640px]">
-                <div className="mb-8 flex flex-col items-center text-center">
-                    <img src={logo} alt="Nexra" className="mb-5 h-10 w-auto" />
-                    <h1 className="text-2xl font-black sm:text-3xl">خوش آمدید، {status.me.username}</h1>
-                    <p className="mt-2 text-sm text-muted-foreground">کجا می‌خواهید بروید؟</p>
-                </div>
+            <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[760px] flex-col px-5 pb-8 pt-8 sm:pt-16">
+                <header className="nx-hub-rise flex flex-col items-center text-center">
+                    <img src={logo} alt="Nexra" className="h-7 w-auto sm:h-10" />
+                    <h1 className="mt-5 text-[24px] font-black leading-tight sm:text-[32px]">
+                        سلام، <span dir="ltr">{status.me.username}</span>
+                    </h1>
+                    <p className="mt-2 text-[15px] text-muted-foreground">از کجا شروع کنیم؟</p>
+                    <span
+                        className={`mt-5 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
+                            panelUp
+                                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        }`}
+                    >
+                        <span className={`nx-hub-pulse h-2 w-2 rounded-full ${panelUp ? 'bg-emerald-500 text-emerald-500' : 'bg-amber-500 text-amber-500'}`} />
+                        {panelUp ? 'همه چیز وصل است' : 'ارتباط با پنل قطع است؛ چت فعال است'}
+                    </span>
+                </header>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <main className="mt-9 grid gap-4 sm:grid-cols-[1.15fr_1fr] sm:gap-5">
                     <button
                         onClick={() => navigate('/chat')}
-                        className="nx-hub-card relative flex flex-col items-start gap-4 rounded-[1.5rem] border bg-[image:var(--surface-gradient)] p-6 text-right shadow-[var(--surface-shadow)]"
+                        className="nx-hub-card nx-hub-chat nx-hub-rise flex min-h-[200px] flex-col p-5 sm:min-h-[230px] sm:p-7"
+                        style={{ animationDelay: '.08s' }}
                     >
-                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[hsl(var(--brand-blue)/.12)] text-[hsl(var(--brand-blue))]">
-                            <MessageCircle className="h-6 w-6" />
-                        </span>
-                        <span>
-                            <span className="block text-lg font-black">
-                                {superadmin ? 'پیام‌های همکاران' : 'چت با پشتیبانی'}
+                        <div className="flex items-start justify-between">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold backdrop-blur">
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                همیشه در دسترس
                             </span>
-                            <span className="mt-1 block text-sm leading-6 text-muted-foreground">
-                                {superadmin
-                                    ? 'گفتگو با همه همکاران و ارسال پیام همگانی'
-                                    : 'متن، عکس و پیام صوتی؛ حتی وقتی اینترنت بین‌الملل قطع است'}
-                            </span>
-                        </span>
-                        {unread > 0 && (
-                            <span className="absolute left-5 top-5 min-w-[26px] rounded-full bg-[hsl(var(--brand-blue))] px-2 py-0.5 text-center text-xs font-black text-white">
-                                {unread.toLocaleString('fa-IR')}
-                            </span>
-                        )}
+                            {unread > 0 && (
+                                <span className="min-w-[30px] rounded-full bg-white px-2.5 py-1 text-center text-xs font-black text-[hsl(var(--brand-blue))] shadow-lg">
+                                    {unread.toLocaleString('fa-IR')} پیام تازه
+                                </span>
+                            )}
+                        </div>
+                        <div className="mt-3 flex flex-1 items-end justify-between gap-3">
+                            <div>
+                                <div className="text-[22px] font-black leading-tight">
+                                    {superadmin ? 'پیام‌های همکاران' : 'چت با پشتیبانی'}
+                                </div>
+                                <p className="mt-2 max-w-[230px] text-[13.5px] leading-6 text-white/85">
+                                    {superadmin
+                                        ? 'گفتگو با همکاران و پیام همگانی به همه'
+                                        : 'حتی وقتی اینترنت بین‌الملل قطع است، همین‌جا جواب می‌گیرید.'}
+                                </p>
+                                <div className="mt-3 flex items-center gap-3 text-[12px] text-white/80">
+                                    <span className="inline-flex items-center gap-1"><Mic className="h-3.5 w-3.5" /> ویس</span>
+                                    <span className="inline-flex items-center gap-1"><ImageIcon className="h-3.5 w-3.5" /> عکس</span>
+                                </div>
+                            </div>
+                            <ChatArt />
+                        </div>
+                        <div className="mt-5 flex items-center justify-between border-t border-white/20 pt-4 text-sm font-black">
+                            <span>{superadmin ? 'باز کردن صندوق پیام' : 'شروع گفتگو'}</span>
+                            <ArrowLeft className="nx-hub-go h-5 w-5" />
+                        </div>
                     </button>
 
                     <button
                         onClick={() => panelUp && navigate('/')}
                         disabled={!panelUp}
-                        className="nx-hub-card flex flex-col items-start gap-4 rounded-[1.5rem] border bg-[image:var(--surface-gradient)] p-6 text-right shadow-[var(--surface-shadow)] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="nx-hub-card nx-hub-panel nx-hub-rise flex min-h-[200px] flex-col p-5 sm:min-h-[230px] sm:p-7"
+                        style={{ animationDelay: '.16s' }}
                     >
-                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-foreground/[.06] text-foreground">
-                            {panelUp ? <LayoutDashboard className="h-6 w-6" /> : <WifiOff className="h-6 w-6" />}
-                        </span>
-                        <span>
-                            <span className="block text-lg font-black">ورود به پنل</span>
-                            <span className="mt-1 block text-sm leading-6 text-muted-foreground">
-                                {panelUp
-                                    ? 'مدیریت کاربران، حجم و گزارش‌ها'
-                                    : 'پنل فعلاً در دسترس نیست؛ تا برقراری دوباره، از چت استفاده کنید.'}
+                        <div className="flex items-start justify-between">
+                            <span
+                                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
+                                    panelUp ? 'bg-[hsl(var(--brand-blue)/.1)] text-[hsl(var(--brand-blue))]' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                }`}
+                            >
+                                {panelUp ? 'آماده' : <><WifiOff className="h-3.5 w-3.5" /> فعلاً در دسترس نیست</>}
                             </span>
-                        </span>
+                        </div>
+                        <div className="mt-3 flex flex-1 items-end justify-between gap-3">
+                            <div>
+                                <div className="text-[22px] font-black leading-tight">ورود به پنل</div>
+                                <p className="mt-2 max-w-[240px] text-[13.5px] leading-6 text-muted-foreground">
+                                    {panelUp
+                                        ? 'کاربران، حجم، سرورها و گزارش‌ها'
+                                        : 'تا برقراری دوباره ارتباط، از چت استفاده کنید.'}
+                                </p>
+                            </div>
+                            <PanelArt />
+                        </div>
+                        <div className="mt-5 flex items-center justify-between border-t pt-4 text-sm font-black">
+                            <span className={panelUp ? '' : 'text-muted-foreground'}>{panelUp ? 'ورود' : 'منتظر اتصال…'}</span>
+                            {panelUp && <ArrowLeft className="nx-hub-go h-5 w-5" />}
+                        </div>
                     </button>
-                </div>
+                </main>
 
-                <div className="mt-6 flex items-center justify-between px-1 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-2">
-                        <span className={`h-2 w-2 rounded-full ${panelUp ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                        {panelUp ? 'ارتباط با پنل برقرار است' : 'ارتباط با پنل قطع است'}
-                    </span>
-                    <button onClick={logout} className="flex items-center gap-1.5 font-bold hover:text-foreground">
+                <footer className="nx-hub-rise mt-auto flex items-center justify-center pt-10" style={{ animationDelay: '.24s' }}>
+                    <button
+                        onClick={logout}
+                        className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-muted-foreground transition hover:bg-foreground/5 hover:text-foreground"
+                    >
                         <LogOut className="h-3.5 w-3.5" />
-                        خروج
+                        خروج از حساب
                     </button>
-                </div>
-            </main>
+                </footer>
+            </div>
         </div>
     )
 }
