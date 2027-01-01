@@ -1,0 +1,54 @@
+name: Chat binary
+
+# Builds Nexra Chat (chat/) and publishes it as a release per branch,
+# "chat-<branch>", which chat/install.sh downloads.
+on:
+  push:
+    branches: ['**']
+    paths: ['chat/**', '.github/workflows/chat.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: chat-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: chat/web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: chat/go.mod
+          cache-dependency-path: chat/go.sum
+      - name: Page
+        working-directory: chat/web
+        run: npm ci && npm run build
+      - name: Test
+        working-directory: chat
+        run: go vet ./... && go test ./...
+      - name: Build
+        working-directory: chat
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o ../dist/nexra-chat-linux-$arch .
+            (cd ../dist && sha256sum nexra-chat-linux-$arch > nexra-chat-linux-$arch.sha256)
+          done
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="chat-${GITHUB_REF_NAME//\//-}"
+          gh release view "$tag" >/dev/null 2>&1 || \
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+              --title "Nexra Chat ($GITHUB_REF_NAME)" --notes "Built from $GITHUB_REF_NAME; see chat/install.sh."
+          gh release upload "$tag" dist/* --clobber
+          gh release edit "$tag" --notes "Built from $GITHUB_REF_NAME at $GITHUB_SHA; see chat/install.sh."

@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face { font-family: 'Yekan'; font-weight: 400; font-display: swap; src: url('./assets/fonts/Yekan.woff2') format('woff2'); }
+@font-face { font-family: 'Vazirmatn'; font-weight: 400; font-display: swap; src: url('./assets/fonts/vazirmatn-400.woff2') format('woff2'); }
+@font-face { font-family: 'Vazirmatn'; font-weight: 500; font-display: swap; src: url('./assets/fonts/vazirmatn-500.woff2') format('woff2'); }
+
+/* The panel's palette (frontend/src/styles/globals.css): paper and navy, blue
+   for what can be pressed. */
+@layer base {
+    :root {
+        --background: 220 27% 98%;
+        --foreground: 216 49% 15%;
+        --card: 0 0% 100%;
+        --card-foreground: 216 49% 15%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 216 49% 15%;
+        --muted: 210 33% 96%;
+        --muted-foreground: 215 19% 43%;
+        --destructive: 0 72% 51%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 214 32% 91%;
+        --input: 214 32% 91%;
+        --primary: 216 49% 15%;
+        --primary-foreground: 0 0% 100%;
+        --brand-blue: 217 91% 60%;
+        --surface-gradient: linear-gradient(145deg, #ffffff 0%, #f7f9fb 100%);
+        --surface-highlight: rgba(255, 255, 255, 0.92);
+        --surface-shadow: 0 18px 48px rgba(19, 34, 56, 0.07);
+
+        /* Names in a group. */
+        --name-1: #1f6fd0;
+        --name-2: #c2500f;
+        --name-3: #00805f;
+        --name-4: #946200;
+        --name-5: #c0397b;
+        --name-6: #6d4bc3;
+    }
+
+    .dark {
+        --background: 218 50% 6%;
+        --foreground: 210 40% 96%;
+        --card: 216 44% 12%;
+        --card-foreground: 210 40% 96%;
+        --popover: 217 41% 15%;
+        --popover-foreground: 210 40% 96%;
+        --muted: 217 41% 15%;
+        --muted-foreground: 217 21% 72%;
+        --destructive: 0 84% 66%;
+        --destructive-foreground: 0 0% 98%;
+        --border: 219 28% 22%;
+        --input: 219 28% 22%;
+        --primary: 222 78% 60%;
+        --primary-foreground: 0 0% 100%;
+        --brand-blue: 222 78% 60%;
+        --surface-gradient: linear-gradient(145deg, #172033 0%, #131c2c 50%, #101827 100%);
+        --surface-highlight: rgba(255, 255, 255, 0.04);
+        --surface-shadow: 0 22px 55px rgba(0, 0, 0, 0.2);
+
+        --name-1: #6fb0f7;
+        --name-2: #f39a66;
+        --name-3: #4fd0ac;
+        --name-4: #e9bb52;
+        --name-5: #f08dbb;
+        --name-6: #b39df0;
+    }
+
+    * { @apply border-border; }
+
+    body {
+        @apply bg-background text-foreground font-sans;
+        -webkit-font-smoothing: antialiased;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible, a:focus-visible { outline: 2px solid hsl(var(--brand-blue) / .6); outline-offset: 2px; }
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply rounded-full bg-border; }
+
+/* The sign-in page, as on the panel. */
+.nx-login {
+    position: relative; min-height: 100dvh; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background-image: radial-gradient(ellipse 70% 50% at 50% -10%, hsl(var(--brand-blue) / .12), transparent 62%);
+}
+.nx-aurora { position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none; will-change: transform; }
+.nx-aurora-1 {
+    width: 46vw; height: 46vw; min-width: 380px; min-height: 380px; top: -14%; left: -8%;
+    background: radial-gradient(circle, hsl(var(--brand-blue) / .55), transparent 70%); animation: nx-drift-1 24s ease-in-out infinite alternate;
+}
+.nx-aurora-2 {
+    width: 40vw; height: 40vw; min-width: 320px; min-height: 320px; bottom: -16%; right: -6%;
+    background: radial-gradient(circle, hsl(205 90% 60% / .42), transparent 70%); animation: nx-drift-2 30s ease-in-out infinite alternate;
+}
+.dark .nx-aurora { opacity: .45; }
+@keyframes nx-drift-1 { to { transform: translate3d(8vw, 6vh, 0) scale(1.14); } }
+@keyframes nx-drift-2 { to { transform: translate3d(-7vw, -5vh, 0) scale(.94); } }
+.nx-card {
+    position: relative; width: 100%; max-width: 412px; border-radius: 1.75rem; padding: 36px 32px 28px;
+    background: var(--surface-gradient); border: 1px solid hsl(var(--border));
+    box-shadow: inset 0 1px 0 0 var(--surface-highlight), var(--surface-shadow);
+}
+@media (prefers-reduced-motion: reduce) { .nx-aurora { animation: none; } }
+
+.nx-typing i { display: inline-block; width: 4px; height: 4px; margin-inline-start: 2px; border-radius: 50%; background: currentColor; animation: nx-hop 1.2s ease-in-out infinite; }
+.nx-typing i:nth-child(2) { animation-delay: .15s; }
+.nx-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes nx-hop { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-3px); opacity: 1; } }
