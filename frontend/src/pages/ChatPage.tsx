@@ -4,6 +4,7 @@ import {
     ArrowRight,
     Check,
     CheckCheck,
+    Copy,
     ImagePlus,
     Loader2,
     Megaphone,
@@ -27,8 +28,9 @@ import {
     type ChatMessage,
     type EdgeStatus,
 } from '@/lib/edge'
+import { splitConfigs } from '@/lib/chat-config'
 import { translate } from '@/lib/errors'
-import { cn } from '@/lib/utils'
+import { cn, copyText } from '@/lib/utils'
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -83,12 +85,23 @@ async function shrinkImage(file: File): Promise<Blob> {
         const canvas = document.createElement('canvas')
         canvas.width = Math.round(img.naturalWidth * scale)
         canvas.height = Math.round(img.naturalHeight * scale)
-        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
+        const ctx = canvas.getContext('2d')!
+        // JPEG has no transparency; without this a see-through picture turns black.
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
         const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82))
         return blob && blob.size < file.size ? blob : file
     } catch {
         return file
     }
+}
+
+/** The pictures on the clipboard. Word and Excel put a picture of the text next
+ * to the text itself; there the text is what was meant. */
+function pastedImages(data: DataTransfer | null): File[] {
+    if (!data || (data.getData('text/plain') && data.getData('text/html'))) return []
+    return [...data.files].filter((f) => f.type.startsWith('image/'))
 }
 
 function pickVoiceType(): string {
@@ -207,33 +220,83 @@ function VoicePlayer({ src, duration, mine }: { src: string; duration?: number; 
 
 /* ------------------------------------------------------------------ bubble */
 
+/** Under a message with a config in it, as Telegram's buttons. */
+function CopyConfig({ config, label }: { config: string; label: string }) {
+    const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
+    useEffect(() => {
+        if (state === 'idle') return
+        const t = setTimeout(() => setState('idle'), 2000)
+        return () => clearTimeout(t)
+    }, [state])
+    return (
+        <button
+            onClick={() => void copyText(config).then((done) => setState(done ? 'done' : 'failed'))}
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-[hsl(var(--brand-blue)/.12)] px-4 text-sm font-bold text-[hsl(var(--brand-blue))] hover:bg-[hsl(var(--brand-blue)/.2)]"
+        >
+            {state === 'done' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <span aria-live="polite">{state === 'done' ? 'کپی شد' : state === 'failed' ? 'کپی نشد' : label}</span>
+        </button>
+    )
+}
+
 function Bubble({ m, mine, seen, onImage }: { m: ChatMessage; mine: boolean; seen: boolean; onImage: (src: string) => void }) {
+    const parts = useMemo(() => splitConfigs(m.text ?? ''), [m.text])
+    const configs = parts.filter((p) => p.config)
     return (
         <div className={cn('flex', mine ? 'justify-start' : 'justify-end')}>
-            <div
-                className={cn(
-                    'max-w-[82%] rounded-[1.15rem] px-3.5 py-2 shadow-sm sm:max-w-[70%]',
-                    mine
-                        ? 'rounded-br-md bg-[hsl(var(--brand-blue))] text-white'
-                        : 'rounded-bl-md border bg-card text-foreground'
-                )}
-            >
-                {m.broadcast && (
-                    <div className={cn('mb-1 flex items-center gap-1 text-[11px] font-bold', mine ? 'text-white/80' : 'text-[hsl(var(--brand-blue))]')}>
-                        <Megaphone className="h-3 w-3" /> پیام همگانی
+            <div className="min-w-0 max-w-[82%] sm:max-w-[70%]">
+                <div
+                    className={cn(
+                        'rounded-[1.15rem] px-3.5 py-2 shadow-sm',
+                        mine
+                            ? 'rounded-br-md bg-[hsl(var(--brand-blue))] text-white'
+                            : 'rounded-bl-md border bg-card text-foreground'
+                    )}
+                >
+                    {m.broadcast && (
+                        <div className={cn('mb-1 flex items-center gap-1 text-[11px] font-bold', mine ? 'text-white/80' : 'text-[hsl(var(--brand-blue))]')}>
+                            <Megaphone className="h-3 w-3" /> پیام همگانی
+                        </div>
+                    )}
+                    {m.kind === 'image' && m.media && (
+                        <button onClick={() => onImage(mediaUrl(m.media!))} className="-mx-1.5 -mt-0.5 mb-1 block overflow-hidden rounded-xl">
+                            <img src={mediaUrl(m.media)} alt="" loading="lazy" className="max-h-72 w-auto max-w-full object-cover" />
+                        </button>
+                    )}
+                    {m.kind === 'voice' && m.media && <VoicePlayer src={mediaUrl(m.media)} duration={m.duration} mine={mine} />}
+                    {parts.map((p, i) =>
+                        p.config ? (
+                            <div
+                                key={i}
+                                dir="ltr"
+                                className={cn(
+                                    'my-1 whitespace-pre-wrap rounded-lg px-2.5 py-2 text-left font-mono text-xs leading-5 [overflow-wrap:anywhere] [word-break:break-all]',
+                                    mine ? 'bg-white/15' : 'bg-muted'
+                                )}
+                            >
+                                {p.text}
+                            </div>
+                        ) : (
+                            // Each line takes its own direction, so a link or an
+                            // address among Persian lines stays readable.
+                            <div key={i} className="whitespace-pre-wrap text-[15px] leading-7 [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
+                                {p.text}
+                            </div>
+                        )
+                    )}
+                    <div className={cn('mt-0.5 flex items-center justify-end gap-1 text-[11px]', mine ? 'text-white/75' : 'text-muted-foreground')}>
+                        <span className="tabular-nums">{timeOf(m.at)}</span>
+                        {mine && (seen ? <CheckCheck className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />)}
+                    </div>
+                </div>
+                {configs.length > 0 && (
+                    <div className="mt-1 space-y-1">
+                        {configs.map((p, i) => (
+                            <CopyConfig key={i} config={p.text} label={configs.length > 1 ? `کپی کانفیگ ${fa(i + 1)}` : 'کپی کانفیگ'} />
+                        ))}
+                        {configs.length > 1 && <CopyConfig config={configs.map((p) => p.text).join('\n')} label="کپی همه کانفیگ‌ها" />}
                     </div>
                 )}
-                {m.kind === 'image' && m.media && (
-                    <button onClick={() => onImage(mediaUrl(m.media!))} className="-mx-1.5 -mt-0.5 mb-1 block overflow-hidden rounded-xl">
-                        <img src={mediaUrl(m.media)} alt="" loading="lazy" className="max-h-72 w-auto max-w-full object-cover" />
-                    </button>
-                )}
-                {m.kind === 'voice' && m.media && <VoicePlayer src={mediaUrl(m.media)} duration={m.duration} mine={mine} />}
-                {m.text && <div className="whitespace-pre-wrap break-words text-[15px] leading-7">{m.text}</div>}
-                <div className={cn('mt-0.5 flex items-center justify-end gap-1 text-[11px]', mine ? 'text-white/75' : 'text-muted-foreground')}>
-                    <span className="tabular-nums">{timeOf(m.at)}</span>
-                    {mine && (seen ? <CheckCheck className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />)}
-                </div>
             </div>
         </div>
     )
@@ -254,6 +317,9 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
     const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
     const fileInput = useRef<HTMLInputElement>(null)
     const area = useRef<HTMLTextAreaElement>(null)
+    // Pasted pictures wait above the box until they are sent.
+    const [pasted, setPasted] = useState<{ file: File; url: string }[]>([])
+    const sending = useRef(false)
     const coarse = useMemo(() => window.matchMedia?.('(pointer: coarse)').matches, [])
 
     useLayoutEffect(() => {
@@ -277,6 +343,43 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
         }
     }
 
+    useEffect(() => {
+        // Ctrl+V works with the cursor anywhere on the page but another box.
+        const onPaste = (e: ClipboardEvent) => {
+            const el = e.target
+            if (disabled || (el !== area.current && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement))) return
+            const files = pastedImages(e.clipboardData)
+            if (!files.length) return
+            e.preventDefault()
+            setPasted((old) => [...old, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))])
+            area.current?.focus()
+        }
+        document.addEventListener('paste', onPaste)
+        return () => document.removeEventListener('paste', onPaste)
+    }, [disabled])
+
+    const unpaste = (url: string) => {
+        URL.revokeObjectURL(url)
+        setPasted((old) => old.filter((p) => p.url !== url))
+    }
+
+    /** What is in the box: the pasted pictures, the text with the first. */
+    const submit = async () => {
+        if (!pasted.length) return sendText()
+        if (sending.current) return
+        sending.current = true
+        try {
+            let caption = text.trim()
+            for (const p of pasted) {
+                if (!(await sendImage(p.file, caption))) break
+                unpaste(p.url)
+                caption = ''
+            }
+        } finally {
+            sending.current = false
+        }
+    }
+
     const sendText = async () => {
         const t = text.trim()
         if (!t || busy) return
@@ -286,13 +389,16 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
         if (await run(form)) setText('')
     }
 
-    const sendImage = async (file: File) => {
+    const sendImage = async (file: File, caption: string) => {
+        setBusy(true)
         const blob = await shrinkImage(file)
         const form = new FormData()
         form.set('kind', 'image')
         form.set('file', blob, 'image')
-        if (text.trim()) form.set('text', text.trim())
-        if (await run(form)) setText('')
+        if (caption) form.set('text', caption)
+        const sent = await run(form)
+        if (sent && caption) setText('')
+        return sent
     }
 
     const startVoice = async () => {
@@ -353,6 +459,23 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
                     </button>
                 </div>
             )}
+            {pasted.length > 0 && (
+                <div className="mb-2 flex gap-2 overflow-x-auto pt-2">
+                    {pasted.map((p) => (
+                        <div key={p.url} className="relative shrink-0">
+                            <img src={p.url} alt="عکس آماده ارسال" className="h-20 w-20 rounded-xl border object-cover" />
+                            <button
+                                onClick={() => unpaste(p.url)}
+                                disabled={busy}
+                                className="absolute -top-2 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background shadow disabled:opacity-50"
+                                aria-label="حذف عکس"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
             {recording ? (
                 <div className="flex items-center gap-3">
                     <button
@@ -385,7 +508,7 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
                         onChange={(e) => {
                             const f = e.target.files?.[0]
                             e.target.value = ''
-                            if (f) void sendImage(f)
+                            if (f) void sendImage(f, text.trim())
                         }}
                     />
                     <button
@@ -403,17 +526,18 @@ function Composer({ onSend, disabled }: { onSend: (form: FormData) => Promise<vo
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey && !coarse) {
                                 e.preventDefault()
-                                void sendText()
+                                void submit()
                             }
                         }}
                         rows={1}
+                        dir={text ? 'auto' : 'rtl'}
                         placeholder="پیام خود را بنویسید…"
                         disabled={disabled}
                         className="max-h-40 min-h-[44px] flex-1 resize-none rounded-[1.4rem] border bg-card px-4 py-2.5 text-[15px] leading-6 outline-none focus:border-[hsl(var(--brand-blue))]"
                     />
-                    {text.trim() ? (
+                    {text.trim() || pasted.length > 0 ? (
                         <button
-                            onClick={() => void sendText()}
+                            onClick={() => void submit()}
                             disabled={busy || disabled}
                             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--brand-blue))] text-white disabled:opacity-60"
                             aria-label="ارسال"
@@ -734,7 +858,7 @@ function Inbox({
                                 <span className="mt-0.5 flex items-center justify-between gap-2">
                                     <span className="truncate text-xs text-muted-foreground">
                                         {c.last_from === 'support' ? 'شما: ' : ''}
-                                        {c.last_text}
+                                        <bdi>{c.last_text}</bdi>
                                     </span>
                                     {c.unread_support > 0 && (
                                         <span className="min-w-[20px] shrink-0 rounded-full bg-[hsl(var(--brand-blue))] px-1.5 text-center text-[11px] font-black leading-5 text-white">
@@ -782,6 +906,7 @@ function BroadcastDialog({ onClose }: { onClose: () => void }) {
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     rows={5}
+                    dir={text ? 'auto' : 'rtl'}
                     className="w-full resize-none rounded-xl border bg-card p-3 text-[15px] leading-7 outline-none focus:border-[hsl(var(--brand-blue))]"
                     placeholder="متن پیام…"
                 />

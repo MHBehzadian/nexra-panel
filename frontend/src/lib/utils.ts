@@ -84,3 +84,22 @@ export function formatDateTime(dateString: string | number): string {
         minute: '2-digit',
     })
 }
+
+/** Copies to the clipboard; false when the browser allows neither way. */
+export async function copyText(text: string): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(text)
+        return true
+    } catch {
+        // Without HTTPS, or in an in-app browser, there is no clipboard API.
+        const el = document.createElement('textarea')
+        el.value = text
+        el.style.position = 'fixed'
+        el.style.opacity = '0'
+        document.body.append(el)
+        el.select()
+        const done = document.execCommand('copy')
+        el.remove()
+        return done
+    }
+}
