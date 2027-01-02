@@ -7,6 +7,8 @@
 # Xray cannot speak OpenVPN, so the openvpn client keeps the network card
 # "tun-xui" up and the outbound "ovpn-out" sends only Xray's traffic into it.
 # The server's own routes and DNS are never changed, so SSH stays reachable.
+# If a folder "openvpn-portable" lies next to this script, OpenVPN is taken from
+# there and nothing is downloaded.
 # Nobody is moved unless real traffic passes through the tunnel first.
 set -euo pipefail
 
@@ -15,6 +17,7 @@ DB=/etc/x-ui/x-ui.db
 HOME_DIR=/etc/xui-ovpn
 UNIT=/etc/systemd/system/xui-ovpn.service
 LOG=/var/log/xui-ovpn.log
+PORTABLE=/opt/openvpn-portable
 DEV=tun-xui
 
 say()  { printf '\033[32m[+]\033[0m %s\n' "$*"; }
@@ -24,7 +27,7 @@ die()  { printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 MODE=apply CONF=""
 case ${1:-} in
   --undo) MODE=undo ;;
-  ""|-h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+  ""|-h|--help) sed -n '2,12p' "$0"; exit 0 ;;
   *) CONF=$1 ;;
 esac
 
@@ -127,7 +130,7 @@ stop_vpn() {
 if [[ $MODE == undo ]]; then
   change_panel undo || die "nothing was undone"
   stop_vpn
-  rm -rf "$HOME_DIR"
+  rm -rf "$HOME_DIR" "$PORTABLE"
   say "OpenVPN is off and the old routing rules are back"
   exit 0
 fi
@@ -135,11 +138,20 @@ fi
 [[ -f $CONF ]] || die "no such file: $CONF"
 grep -qE '^[[:space:]]*remote[[:space:]]' "$CONF" || die "this is not an OpenVPN client config: $CONF"
 grep -qE '^[[:space:]]*dev[[:space:]]+tap' "$CONF" && die "tap configs are not supported"
-if ! command -v openvpn >/dev/null; then
-  say "installing openvpn"
-  { apt-get install -y -q openvpn || { apt-get update -q && apt-get install -y -q openvpn; }; } >"$WORK/apt.log" 2>&1 \
-    || { tail -5 "$WORK/apt.log"; die "could not install openvpn; nothing changed"; }
+works() { [[ -n $1 && $("$1" --version 2>/dev/null || true) == OpenVPN* ]]; }
+OVPN=$(command -v openvpn || true)
+BUNDLE=$(dirname "$(readlink -f "$0")")/openvpn-portable
+if ! works "$OVPN" && [[ -x $BUNDLE/openvpn ]]; then
+  say "installing the openvpn that came with this script"
+  rm -rf "$PORTABLE"; cp -r "$BUNDLE" "$PORTABLE"; chmod -R u=rwX,go=rX "$PORTABLE"
+  OVPN=$PORTABLE/run
+  works "$OVPN" || die "the included openvpn does not run on this server; nothing changed"
+elif ! works "$OVPN"; then
+  say "installing openvpn (at most 2 minutes)"
+  timeout -k 5 120 sh -c 'apt-get install -y -q openvpn || { apt-get update -q && apt-get install -y -q openvpn; }' </dev/null >"$WORK/apt.log" 2>&1 \
+    || { tail -5 "$WORK/apt.log"; die "could not download openvpn; nothing changed"; }
   systemctl disable --now openvpn >/dev/null 2>&1 || true
+  OVPN=$(command -v openvpn)
 fi
 [[ -c /dev/net/tun ]] || die "this server has no TUN device (/dev/net/tun); ask the datacenter to turn it on"
 
@@ -184,7 +196,7 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStartPre=/bin/sh -c 'ip link show $DEV >/dev/null 2>&1 || ip tuntap add dev $DEV mode tun; echo 2 > /proc/sys/net/ipv4/conf/$DEV/rp_filter'
-ExecStart=$(command -v openvpn) --cd $(dirname "$CONF") --config $HOME_DIR/client.conf
+ExecStart=$OVPN --cd $(dirname "$CONF") --config $HOME_DIR/client.conf
 Restart=always
 RestartSec=15
 
